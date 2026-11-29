@@ -33,3 +33,23 @@ um arquivo nesse formato nunca e recusado (req. 3.3.7). Fora de ordem e
 ordenada com aviso; virgula sobrando e ignorada; lista vazia ou intervalo
 minimo violado ignoram so a tarefa. Erro so quando o pedaco nao e instante.
 Nao ha limite de ocorrencias (req. 3.3.5).
+
+
+A FAZER (kanban 10) -- esqueleto, arquivos ainda nao criados
+------------------------------------------------------------
+Nao ha .txt vazio de proposito: um arquivo so com cabecalho e recusado.
+Tempos das figuras multiplicados por 2 (o livro usa meia unidade).
+
+05_bs_fig2_14.txt           [10.1] Background Server, figura 2.14
+06_ps_fig2_15.txt           [10.1] Polling Server, figura 2.15
+07_ds_fig2_16.txt           [10.1] Deferrable Server, figura 2.16
+08_ss_fig2_17.txt           [10.1] Sporadic Server, figura 2.17
+09_varios_servidores.txt    [10.1] varios servidores, N CPUs; dois nunca
+                            atendem a mesma tarefa (req. B 2.2)
+10_sem_servidor.txt         [10.3] professor 26/11: sem servidor, as
+                            aperiodicas concorrem DIRETO com as periodicas
+                            (muda o "observado" de 01 a 04 acima)
+erro_02_id_servidor.txt     [10.2] id de servidor invalido (ex. "BSx")
+erro_03_reprovado.txt       [10.2] conjunto reprovado no teste de
+                            escalonabilidade: "tarefa X impedida de ser
+                            escalonada: ..." com U, limite e algoritmo

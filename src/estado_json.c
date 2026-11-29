@@ -169,6 +169,10 @@ static void sai_tarefa(Saida *s, const TCB *t)
         t->ingresso, t->duracao, t->periodo, t->prazo);
     sai(s, "\"tipo\":\"%s\",\"prox_evento\":%d,\"n_instantes\":%d,",
         tipo_nome(t->tipo), t->prox_evento, t->n_instantes);
+    /* TODO [9.4]: "tipo_servidor" (servidor_tipo_nome), "capacidade" e
+     * "servidor" (id de quem atende a aperiódica, ou null). Ao incluir,
+     * atualizar o texto esperado em teste_estado_json (main.c), que
+     * compara a string inteira, e o comentário do formato em index.html. */
     /* estado_nome só devolve palavras fixas (INATIVA, PRONTA...): não
      * precisa de sai_texto. */
     sai(s, "\"estado\":\"%s\",", estado_nome(t->estado));
@@ -242,6 +246,8 @@ int estado_json_com_avisos(const Simulacao *sim, const Diagnostico *d,
         free(fila);
     }
     sai(&s, "]");
+    /* TODO [8.7]: "escalonabilidade": {"algoritmo", "u", "limite",
+     * "recusadas": [ids]} para a página mostrar o resultado do teste. */
     /* Algoritmos registrados: a página monta o seletor com esta
      * lista, então um algoritmo novo aparece na tela sem mexer no HTML. */
     sai(&s, ",\"algoritmos\":[");

@@ -1239,6 +1239,23 @@ static void teste_aperiodicas(void)
     printf("autoteste: aperiodicas e esporadicas ... ok\n");
 }
 
+/* TODO [7][10.1]: servidores. Um caso por tipo, com os tempos das figuras
+ * 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) multiplicados por 2, e:
+ * aperiódica presa ao servidor até terminar; dois servidores nunca com a
+ * mesma tarefa [7.8]; sem servidor, aperiódica concorre direto (prof 26/11). */
+static void teste_servidores(void)
+{
+    printf("autoteste: servidores ... pendente\n");
+}
+
+/* TODO [8][10.2]: escalonabilidade. RM n(2^(1/n)-1) e EDF 1, os dois
+ * vezes ncpus (prof 26/11); servidores na conta; texto "tarefa X impedida
+ * de ser escalonada: ..." com U, limite e algoritmo. */
+static void teste_escalonabilidade(void)
+{
+    printf("autoteste: escalonabilidade ... pendente\n");
+}
+
 static void autoteste(void)
 {
     teste_escalonador();
@@ -1252,6 +1269,8 @@ static void autoteste(void)
     teste_editar();
     teste_gantt();
     teste_aperiodicas();
+    teste_servidores();
+    teste_escalonabilidade();
 
     /* Cada bateria imprime "... ok" quando passa; um assert que falha para
      * o programa na hora, com o arquivo e a linha.

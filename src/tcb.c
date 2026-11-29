@@ -123,6 +123,19 @@ const char *tipo_nome(TipoTarefa t)
         case TIPO_PERIODICA:  return "PERIODICA";
         case TIPO_APERIODICA: return "APERIODICA";
         case TIPO_ESPORADICA: return "ESPORADICA";
+        case TIPO_SERVIDOR:   return "SERVIDOR";
+    }
+    return "?";
+}
+
+const char *servidor_tipo_nome(TipoServidor t)
+{
+    switch (t) {
+        case SERV_NENHUM: return "";
+        case SERV_BS:     return "BS";
+        case SERV_PS:     return "PS";
+        case SERV_DS:     return "DS";
+        case SERV_SS:     return "SS";
     }
     return "?";
 }

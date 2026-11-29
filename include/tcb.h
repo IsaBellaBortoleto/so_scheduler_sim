@@ -22,15 +22,46 @@
  *   periodo < 0  ESPORADICA  chega em cada instante da lista_eventos, com
  *                            pelo menos |periodo| ticks entre duas chegadas
  * Aperiódicas e esporádicas NÃO entram na fila de prontos: só um servidor
- * as executa (req. B 1.1). TODO [7]: acrescentar TIPO_SERVIDOR. */
+ * as executa (req. B 1.1).
+ * Professor (26/11): SEM servidor no arquivo, elas concorrem DIRETO com as
+ * periódicas pela CPU. TODO [7]: hoje ainda ficam só na fila (kernel.c).
+ *
+ * SERVIDOR (req. B 2): é uma tarefa PERIÓDICA (duracao = capacidade Cs,
+ * periodo = Ps), reconhecida pelo id BSxx/PSxx/DSxx/SSxx (config.c).
+ * TODO [7.1]: o parser ainda não cria servidor; o tipo já existe para o
+ * esqueleto do núcleo compilar. */
 typedef enum {
     TIPO_PERIODICA = 0, /* 0 de propósito: o memset do parser já deixa assim */
     TIPO_APERIODICA,
-    TIPO_ESPORADICA
+    TIPO_ESPORADICA,
+    TIPO_SERVIDOR
 } TipoTarefa;
+
+/* Qual servidor (req. B 2, cap. 2.8.1). SERV_NENHUM em toda tarefa que não
+ * é servidor (0: o memset do parser já deixa assim).
+ *   BS  Background: sem capacidade nem período, segue o capítulo à risca
+ *       (professor 26/11): só executa sem periódica pronta [7.3]
+ *   PS  Polling: recarga total a cada período; sem pedido, perde [7.4]
+ *   DS  Deferrable: conserva a capacidade no período [7.5]
+ *   SS  Sporadic: recarga só do consumido, em início ativo + Ps [7.6] */
+typedef enum {
+    SERV_NENHUM = 0,
+    SERV_BS,
+    SERV_PS,
+    SERV_DS,
+    SERV_SS
+} TipoServidor;
+
+/* Recargas do SS pendentes ao mesmo tempo (uma por intervalo ativo ainda
+ * não reposto). ponytail: vetor fixo para o TCB continuar copiável com '='
+ * (estado_clonar não muda); se um caso de teste passar de 16, trocar por
+ * vetor alocado, como 'instantes'. */
+#define MAX_RECARGAS 16
 
 /* O nome do tipo como texto ("PERIODICA"...), para o JSON e a página. */
 const char *tipo_nome(TipoTarefa t);
+/* "BS", "PS", "DS", "SS" ou "" (não é servidor). */
+const char *servidor_tipo_nome(TipoServidor t);
 
 /* proxima_ativacao de quem não chega mais (aperiódica que já chegou,
  * esporádica sem ocorrência pela frente). O tick nunca é negativo, então
@@ -107,6 +138,24 @@ typedef struct {
                        * tinha terminado; esperam a vez, em ordem de chegada */
     int  prox_evento; /* ESPORÁDICA: índice em instantes[] da PRÓXIMA chegada;
                        * == n_instantes quando todas já chegaram */
+
+    /* ---- Projeto B: servidores (TODO [7]: ainda sem uso no núcleo) ---- */
+    TipoServidor tipo_servidor; /* SERV_NENHUM se não é servidor          */
+    int  capacidade;   /* SERVIDOR: capacidade restante no período (Cs
+                        * cheia = duracao). BS não usa (cap. 2.8.1)     */
+    int  servidor;     /* APERIÓDICA/ESPORÁDICA: índice do servidor que a
+                        * atende, -1 = nenhum. Fica presa a ele até
+                        * terminar (professor 26/11). Guardado na
+                        * aperiódica, e não "tarefa atendida" no servidor,
+                        * para valer nas duas leituras do SS: 1 CPU por
+                        * servidor ou capacidade global em várias CPUs
+                        * (conflito em aberto, respostas de 26/11)       */
+    /* SS [7.6]: intervalo ativo atual e recargas agendadas. */
+    int  inicio_ativo; /* tick em que o intervalo ativo começou, -1 = inativo */
+    int  consumido;    /* capacidade gasta no intervalo ativo atual          */
+    int  n_recargas;
+    int  recarga_tick[MAX_RECARGAS]; /* quando repor (início ativo + Ps)     */
+    int  recarga_qtd[MAX_RECARGAS];  /* quanto repor (o consumido)           */
 } TCB;
 
 /* Tick em que chegou a j-ésima execução PENDENTE (1 = a mais antiga, que é a

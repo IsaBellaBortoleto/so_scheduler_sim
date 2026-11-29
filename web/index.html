@@ -755,6 +755,10 @@
           <!-- Fila de aperiodicas (fila_aperiodicas no JSON): so aparece se
                o arquivo tem aperiodica ou esporadica (atualizarTabelaTarefas). -->
           <p id="fila-aperiodicas" hidden></p>
+          <!-- TODO [8.7]: resultado do teste de escalonabilidade (algoritmo,
+               U, limite, tarefas recusadas), lido de "escalonabilidade" no
+               JSON (TODO [9.4] em estado_json.c). Vazio ate la. -->
+          <section id="escalonabilidade" hidden></section>
           <table id="tabela-tarefas">
             <thead>
               <tr>
@@ -1290,7 +1294,13 @@
                                  "#9B5DE5", "#00BBF9", "#F15BB5", "#8AC926"];
 
         /* Uma tarefa nova com valores sugeridos: id "tN" ainda não usado,
-         * próxima cor da paleta, chega no tick 0, executa 1 tick a cada 10. */
+         * próxima cor da paleta, chega no tick 0, executa 1 tick a cada 10.
+         * TODO [9.6] (professor 19/11): seletor do TIPO na linha da tabela
+         * (periódica / aperiódica / esporádica / servidor BS-PS-DS-SS) que
+         * ajusta os campos do texto gerado: aperiódica -> periodo 0;
+         * esporádica -> periodo negativo + lista "instante01,instante02,...";
+         * servidor -> id com o prefixo do tipo. O texto continua sendo o
+         * mesmo de um .txt (quem valida é o config.c). */
         function novaTarefaManual() {
           let n = manual.tarefas.length + 1;
           const usado = (id) =>
@@ -1517,7 +1527,10 @@
         function atualizarTabelaTarefas(estado) {
           /* Tabela de tarefas: uma linha por tarefa, com o que o TCB guarda
            * dela neste tick (req. 1.5.1: examinar cada tarefa no passo a passo).
-           * Com ~190 tarefas a tabela fica longa; o painel lateral rola. */
+           * Com ~190 tarefas a tabela fica longa; o painel lateral rola.
+           * TODO [9.5]: colunas/indicação de servidor (tipo BS/PS/DS/SS e
+           * capacidade restante) e, na aperiódica, qual servidor a atende
+           * (campos "tipo_servidor", "capacidade", "servidor" do JSON). */
           $("#tabela-tarefas tbody").innerHTML = "";
           for (const tarefa of estado.tarefas) {
             const tr = document.createElement("tr");

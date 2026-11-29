@@ -229,6 +229,7 @@ static void agendar_proxima(TCB *t)
     switch (t->tipo)
     {
     case TIPO_PERIODICA:
+    case TIPO_SERVIDOR: /* [7] o servidor é periódica: início de período */
         t->proxima_ativacao += t->periodo;
         break;
     case TIPO_APERIODICA:
@@ -255,7 +256,11 @@ static int tem_prazo(const TCB *t)
 
 /* [6.5] Depois de terminar uma execução (ativacoes já contou esta): era a
  * última? As 10 execuções (req. 4.4) são só da periódica; aperiódica e
- * esporádica acabam quando não chega mais nada e nada está esperando. */
+ * esporádica acabam quando não chega mais nada e nada está esperando.
+ * TODO [7]: e o SERVIDOR? Ele não "termina execução" como a periódica;
+ * proposta: conclui quando todas as aperiódicas/esporádicas concluíram
+ * (decidir e comentar; também em calcular_limite, que hoje o conta como
+ * aperiódica de 1 execução). */
 static int foi_a_ultima_execucao(const TCB *t)
 {
     if (t->tipo == TIPO_PERIODICA)
@@ -266,7 +271,11 @@ static int foi_a_ultima_execucao(const TCB *t)
 /* [6.4] Req. B 1.1: só periódicas disputam a CPU pela fila de prontos.
  * Aperiódicas e esporádicas ficam de fora, senão roubariam CPU das
  * periódicas e invalidariam o teste de escalonabilidade delas.
- * TODO [7]: TIPO_SERVIDOR também entra (o servidor É uma periódica). */
+ * TODO [7.7]: TIPO_SERVIDOR também entra (o servidor É uma periódica), mas
+ * só com capacidade > 0 e tarefa para atender (servidor_pode_executar).
+ * TODO [prof 26/11]: SEM servidor no arquivo, aperiódica e esporádica
+ * entram aqui também (concorrem direto com as periódicas). Para isso esta
+ * função precisa receber o Estado (existe_servidor). */
 static int vai_para_fila_de_prontos(const TCB *t)
 {
     return t->tipo == TIPO_PERIODICA;
@@ -274,11 +283,167 @@ static int vai_para_fila_de_prontos(const TCB *t)
 
 /* Há algum servidor para executar aperiódicas? Sem servidor elas nunca
  * concluem, e por isso não seguram o fim da simulação (todas_concluidas).
- * TODO [7]: procurar TIPO_SERVIDOR. */
+ * Enquanto o parser não cria servidor ([7.1]) devolve sempre 0.
+ * TODO [prof 26/11]: com a regra nova (sem servidor, concorrem direto),
+ * todas_concluidas passa a esperar as aperiódicas SEMPRE. */
 static int existe_servidor(const Estado *e)
+{
+    for (int i = 0; i < e->ntarefas; i++)
+        if (e->tarefas[i].tipo == TIPO_SERVIDOR)
+            return 1;
+    return 0;
+}
+
+/* ------- Projeto B: teste de escalonabilidade (esqueleto [8], req. B 3) ------
+ * O enunciado escreve "teste de escalabilidade"; é o do cap. 2.3.3/2.4.
+ * Fica aqui, e não num arquivo próprio, porque a entrega no Moodle tem
+ * limite de arquivos. Roda ANTES de qualquer tarefa ser aceita: na carga
+ * (sim_iniciar), na edição (sim_editar_tarefa) e na chegada de aperiódica.
+ * ESQUELETO: aceita tudo, para a simulação ficar igual à de antes.
+ * O que falta (números do kanban):
+ *   [8.1] RM:  U <= n(2^(1/n) - 1). Decidir se, quando falha, usa a análise
+ *              de tempo de resposta (seção 2.5) antes de recusar.
+ *   [8.2] EDF: U <= 1; com prazo < período, densidade C/D.
+ *   [8.3] Servidores: PS e SS = Cs/Ps; DS pela equação [19]; BS não consome.
+ *   [8.4] Esporádica = periódica de período |P| (C/|P|); aperiódica passa
+ *         por garantia na chegada. Sem servidor ela concorre direto
+ *         (professor 26/11): decidir como entra na conta.
+ *   [8.5] N CPUs (professor 26/11): o nº de CPUs MULTIPLICA o teto do
+ *         algoritmo -- EDF 1 CPU = 1, 2 CPUs = 2, 3 CPUs = 3; RM idem.
+ *   [8.6] Mensagem: "tarefa X impedida de ser escalonada: motivo", com U,
+ *         limite e algoritmo (professor 19/11).
+ *   Algoritmo criado pelo usuário (req. 4.2): sem teste conhecido; decidir.
+ *   Ao usar pow(): no Linux o Makefile precisa de -lm (LDLIBS). */
+
+/* Utilização: soma de C/P das tarefas aceitas mais a 'i'.
+ * TODO [8.1-8.4]: somar por tipo (ver acima). */
+static double utilizacao(const Estado *e, int i)
+{
+    (void)e;
+    (void)i;
+    return 0.0;
+}
+
+/* Teto de U para o algoritmo de 'e' com n tarefas, já vezes e->ncpus [8.5].
+ * TODO [8.1][8.2][8.5]. */
+static double limite_utilizacao(const Estado *e, int n)
+{
+    (void)n;
+    return (double)e->ncpus;
+}
+
+/* A tarefa 'i' pode entrar no conjunto já aceito? 1 = sim; 0 = não, com
+ * o motivo. TODO [8.6]: ao reprovar, preencher 'motivo' com "tarefa %s
+ * impedida de ser escalonada: U = %.3f > limite %.3f (%s)". Usar também
+ * em sim_editar_tarefa. */
+static int escalonabilidade_admitir(const Estado *e, int i, char *motivo, int tam)
+{
+    (void)motivo;
+    (void)tam;
+    return utilizacao(e, i) <= limite_utilizacao(e, e->ntarefas);
+}
+
+/* Na carga: testa as tarefas na ordem do arquivo; a reprovada fica de fora
+ * com aviso em 'd' (preferir aviso a recusar o arquivo, req. 3.3.7).
+ * TODO [8.6]: decidir como "tirar do jogo" (tirar do vetor mexe nos
+ * índices; marcar CONCLUIDA não). 'd' pode ser NULL. */
+static void escalonabilidade_testar_carga(Estado *e, Diagnostico *d)
+{
+    (void)d;
+    (void)escalonabilidade_admitir;
+    (void)e;
+}
+
+/* ------------------- Projeto B: servidores (esqueleto [7]) ---------------- */
+/* Tudo abaixo é no-op enquanto o parser não cria servidor ([7.1]): as
+ * funções já estão ligadas no tratar_tick/executar para a ordem do tick
+ * ficar fixa (determinismo, ver o topo do arquivo). Ordem planejada:
+ *    executar()                -> servidor_consumir     [7.7]
+ *    verificar_prazos()
+ *    ativar()                  (início de período do servidor = chegada)
+ *    servidores_recarregar()   [7.3-7.6]
+ *    servidores_pegar_da_fila()[7.2][7.8]
+ *    escalonar()               (servidor disputa CPU como periódica)
+ * Diagrama: diagramas/projeto_b_servidores.puml (atualizar BS e "sem
+ * servidor" com as respostas de 26/11 [11.2]). */
+
+/* [7.3] Background Server: segue o capítulo À RISCA (professor 26/11) --
+ * sem capacidade nem período, só executa quando não há periódica PRONTA
+ * nem EXECUTANDO (prioridade mais baixa de todas).
+ * TODO [7.3]: implementar; o escalonar() precisa deixar o BS por último
+ * (fora da ordenação do algoritmo). */
+static int bs_pode_executar(const Estado *e)
 {
     (void)e;
     return 0;
+}
+
+/* [7.7] O servidor 'srv' pode disputar CPU neste tick?
+ *   BS     bs_pode_executar e alguma aperiódica com ele/na fila
+ *   PS/DS/SS  capacidade > 0 e alguma aperiódica presa a ele
+ * TODO [7.7]: implementar e usar em vai_para_fila_de_prontos/escalonar. */
+static int servidor_pode_executar(const Estado *e, int srv)
+{
+    (void)e;
+    (void)srv;
+    (void)bs_pode_executar; /* será usada aqui, no caso do BS */
+    return 0;
+}
+
+/* [7.2] Política do servidor para escolher da fila global (seção 2.8.2,
+ * professor 26/11): aperiódica SEM prazo (prazo 0) -> FIFO (a 1ª da fila,
+ * que sim_fila_aperiodicas já entrega em ordem de chegada); COM prazo ->
+ * o prazo conta (EDF: menor deadline_abs). Sem nada explícito -> FIFO.
+ * Devolve o índice da tarefa escolhida ou -1 (fila vazia).
+ * TODO [7.2]: hoje é só FIFO; falta o desempate por prazo. */
+static int servidor_escolher(const Estado *e, int srv, const int *fila, int n)
+{
+    (void)e;
+    (void)srv;
+    return n > 0 ? fila[0] : -1;
+}
+
+/* [7.3-7.6] Recarga da capacidade de cada servidor, conforme o tipo:
+ *   PS  início de período: capacidade = Cs; fila vazia -> perde tudo [7.4]
+ *   DS  início de período: capacidade = Cs, sem acumular; conserva [7.5]
+ *   SS  em cada recarga_tick vencido: += recarga_qtd (só o consumido),
+ *       e abre/fecha o intervalo ativo (inicio_ativo/consumido) [7.6]
+ *   BS  nada (não tem capacidade)
+ * Professor 26/11: atenção às particularidades do DS e SS -- conferir com
+ * os Gantts das figuras 2.16 e 2.17.
+ * TODO [7.3-7.6]: implementar; recarga que libera trabalho = EVENTO. */
+static void servidores_recarregar(Simulacao *s)
+{
+    (void)s;
+}
+
+/* [7.2][7.8] Cada servidor que pode atender e não tem tarefa presa a ele
+ * RETIRA uma da fila global (servidor_escolher) e marca t->servidor: a
+ * tarefa some da fila de todos os outros (req. B 2.2) e fica com ESTE
+ * servidor até terminar (professor 26/11), mesmo perdendo CPU ou
+ * capacidade. Pegar = EVENTO (precisa_escalonar).
+ * TODO [7.2]: implementar. Em aberto (respostas de 26/11): se o SS for
+ * "global", ele pode atender várias ao mesmo tempo em CPUs diferentes, e
+ * aqui ele pegaria mais de uma. */
+static void servidores_pegar_da_fila(Simulacao *s)
+{
+    (void)s;
+    (void)servidor_escolher;
+    (void)servidor_pode_executar;
+}
+
+/* [7.7] O servidor 'srv' executou um tick: gasta 1 da capacidade e 1 do
+ * exec_restante da aperiódica que ele atende; ela terminou ou a
+ * capacidade zerou = EVENTO. Capacidade zero no meio: o servidor sai da
+ * CPU e a aperiódica continua presa a ele, esperando a recarga.
+ * SS também soma em 'consumido' (o quanto repor depois) [7.6].
+ * TODO [7.7]: implementar. Em aberto: SS global gasta a capacidade em
+ * paralelo (ex. cap. 5, 2 CPUs -> acaba em 2,5 u.t.; em ticks inteiros,
+ * 2 ticks com as duas e o 3º só com a 1ª da fila?). */
+static void servidor_consumir(Simulacao *s, int srv)
+{
+    (void)s;
+    (void)srv;
 }
 
 /* [6.4] Fila de aperiódicas IMPLÍCITA: não é um vetor guardado, é montada
@@ -294,7 +459,10 @@ int sim_fila_aperiodicas(const Estado *e, int *fila)
     for (int i = 0; i < e->ntarefas; i++)
     {
         const TCB *t = &e->tarefas[i];
-        if (t->tipo == TIPO_PERIODICA || t->estado != EST_PRONTA)
+        /* TODO [7.2]: pular também quem já tem servidor (t->servidor >= 0):
+         * presa a um servidor, ela não está mais disponível aos outros. */
+        if (t->tipo == TIPO_PERIODICA || t->tipo == TIPO_SERVIDOR ||
+            t->estado != EST_PRONTA)
             continue;
         /* Inserção ordenada: abre espaço empurrando os que chegaram depois. */
         int k = n++;
@@ -450,7 +618,13 @@ static void executar(Simulacao *s)
     for(int i = 0; i < executando->ntarefas; i++)
     {
          TCB *tarefa = &executando->tarefas[i];
-         if (tarefa->estado == EST_EXECUTANDO)
+         if (tarefa->estado == EST_EXECUTANDO && tarefa->tipo == TIPO_SERVIDOR)
+         {
+             /* [7.7] O servidor não tem trabalho próprio: o tick vai para a
+              * aperiódica que ele atende e sai da capacidade dele. */
+             servidor_consumir(s, i);
+         }
+         else if (tarefa->estado == EST_EXECUTANDO)
          {
              tarefa->exec_restante--;
              if (executando->quantum > 0 && tarefa->quantum_restante > 0)
@@ -568,6 +742,10 @@ int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
     }
 
     s->limite_ticks = calcular_limite(&s->atual);
+    /* [8.6] Teste de escalonabilidade ANTES de aceitar (req. B 3): cada
+     * tarefa, na ordem do arquivo, só entra se o conjunto aceito até ali
+     * continuar escalonável; a reprovada fica de fora com aviso. */
+    escalonabilidade_testar_carga(&s->atual, d);
     ativar(s);    /* ativações que já valem no tick 0 */
     escalonar(s); /* primeira atribuição de CPUs: no tick 0 sempre escalona */
     s->precisa_escalonar = 0;  /* os eventos do tick 0 já foram atendidos */
@@ -591,6 +769,8 @@ static void tratar_tick(Simulacao *s)
     executar(s);         /* contabiliza o intervalo que acabou          */
     verificar_prazos(s);  /* marca quem estourou o prazo                 */
     ativar(s);            /* chegadas deste tick                         */
+    servidores_recarregar(s);    /* [7.3-7.6] capacidade por tipo        */
+    servidores_pegar_da_fila(s); /* [7.2] servidor livre pega da fila     */
 
     /* A estrela de sorteio no Gantt só vale no tick em que a tarefa GANHOU
      * a CPU: apaga sempre; escalonador_ordenar a acende de novo se rodar. */
@@ -1038,6 +1218,11 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
 int sim_editar_tarefa(Simulacao *s, const char *id_tarefa, const char *campo,
                       const char *valor, char *motivo, int motivo_tam)
 {
+    /* TODO [8.6]: duracao/periodo/prazo (e capacidade/período de servidor)
+     * passam pelo teste de escalonabilidade ANTES de valer
+     * (escalonabilidade_admitir); reprovada = recusa com "tarefa X
+     * impedida de ser escalonada: motivo".
+     * TODO [9.6]: campo "capacidade" para servidor PS/DS/SS (BS não tem). */
     if (!aplicar_edicao(s, id_tarefa, campo, valor, motivo, motivo_tam))
         return 0;   /* recusada: nada mudou, nada a atualizar */
 

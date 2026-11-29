@@ -103,6 +103,14 @@ ARQUIVOS QUE DEVEM CARREGAR
                             observado (20/10): T2[0,2) T1[2,5) T3[5,7)
                             T2[7,9); nenhum prazo perdido; fim no tick 183
 
+17_cenario4_professor.txt   entrada do professor (26/11): EDF, quantum 2,
+                            1 CPU, t01..t05 com prazo = periodo
+                            observado (29/11, por script): fim no tick
+                            870, nenhum prazo perdido -- conferir no Gantt.
+                            U = 1,018 > 1: no Projeto B o teste de
+                            escalonabilidade do EDF com 1 CPU [8] recusa
+                            a ultima tarefa que estourar o limite.
+
 
 ARQUIVOS FEITOS PARA FALHAR (devem ser recusados com mensagem clara)
 --------------------------------------------------------------------

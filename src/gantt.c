@@ -183,8 +183,31 @@ static const struct {
     { NULL,         MARCA_TERMINO, "término" },
     { NULL,         MARCA_PRAZO,   "prazo perdido" },
     { NULL,         MARCA_SORTEIO, "sorteio" },
+    /* TODO [9.2]: itens do Projeto B, junto com as marcas novas no enum
+     * Marca e em marca_em: entrada do servidor (seta ↓, professor 19/11),
+     * servidor ativo (borda preta), recarga de capacidade, tarefa recusada
+     * no teste de escalonabilidade. Chegada da esporádica já usa a
+     * MARCA_CHEGADA. Cada item novo aparece também no SVG exportado [9.3]. */
 };
 #define N_LEGENDA ((int)(sizeof LEGENDA / sizeof LEGENDA[0]))
+
+/* [9.1] Req. B 4: ver no Gantt quando o SERVIDOR executa e quando a
+ * aperiódica executa. Esboço do professor (docs/gantt_sugestao_professor.png):
+ * na linha do servidor, um retângulo de borda preta em todo o intervalo
+ * ativo; dentro dele, as aperiódicas atendidas, cada uma com a sua cor e o
+ * número da CPU; seta ↓ na entrada do servidor.
+ * TODO [9.1]: implementar (tc = historico[t].tarefas[i]; só desenha se
+ * tc->tipo == TIPO_SERVIDOR). */
+static void desenhar_servidor(FILE *f, const Simulacao *s, int t, int i,
+                              int x, int y)
+{
+    (void)f;
+    (void)s;
+    (void)t;
+    (void)i;
+    (void)x;
+    (void)y;
+}
 
 /* Uma célula de LIN_H - 4 de altura, com 2 px de folga em cima e embaixo. */
 static void celula(FILE *f, int x, int y, const char *fill, const char *contorno)
@@ -324,6 +347,10 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
             else if (tc->estado == EST_SUSPENSA)
                 celula(saida, x, y, "url(#susp)", "black");
             /* INATIVA/CONCLUIDA: nada. */
+
+            /* [9.1] Servidor ativo: retângulo de borda preta com a
+             * aperiódica atendida dentro. No-op até existir servidor. */
+            desenhar_servidor(saida, s, t, i, x, y);
 
             /* Sorteio: a borda vem ANTES dos símbolos, para eles ficarem
              * por cima dela. Mesma posição e tamanho da célula. */

@@ -422,6 +422,19 @@ static int intervalo_minimo_ok(Diagnostico *d, int linha, const TCB *t)
     return 1;
 }
 
+/* [7.1] O id diz se a linha é um SERVIDOR (req. B 2): BSxx, PSxx, DSxx ou
+ * SSxx, sem diferenciar maiúsculas (req. 3.3.2), "xx" um inteiro.
+ * TODO [7.1]: implementar. Hoje devolve SERV_NENHUM para todo id, então
+ * nenhum servidor é criado e a simulação fica igual à de antes. Ao
+ * implementar, decidir (e comentar) o que fazer com "BS" sem número e
+ * "BSx" com letra: tarefa comum com aviso (preferir aviso a recusar,
+ * req. 3.3.7) ou erro de id de servidor inválido (teste erro_02). */
+static TipoServidor servidor_pelo_id(const char *id)
+{
+    (void)id;
+    return SERV_NENHUM;
+}
+
 /* Lê o texto de configuração linha a linha e preenche *e.
  *   1ª linha válida = cabeçalho (algoritmo;quantum;qtde_cpus)
  *   demais linhas   = uma tarefa (TCB) cada
@@ -527,8 +540,11 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
         /* ------------------------------ tarefas ------------------------------ */
         memset(&t, 0, sizeof t);
 
-        /* Começa sem CPU. */
+        /* Começa sem CPU, sem servidor atendendo e (SS) sem intervalo
+         * ativo: -1 nos três, porque 0 seria uma posição válida. */
         t.cpu = -1;
+        t.servidor = -1;
+        t.inicio_ativo = -1;
 
         /* PERÍODO: qualquer inteiro vale, e o SINAL dá o tipo (req. B 1.2 e
          * 1.3; ver TipoTarefa em tcb.h). Não usa campo_int_min porque não há
@@ -592,6 +608,15 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
             else
                 strcpy(t.id, txt); /* cabe: n < sizeof t.id foi conferido acima */
         }
+
+        /* [7.1] Servidor: tipo pelo id; duracao = Cs e periodo = Ps
+         * (req. B 2.1). TODO [7.1]: com o tipo certo, conferir periodo > 0
+         * (menos no BS, que segue o capítulo e não usa capacidade nem
+         * período — professor 26/11) e, depois de ler a duracao, começar
+         * com capacidade = duracao. */
+        t.tipo_servidor = servidor_pelo_id(t.id);
+        if (t.tipo_servidor != SERV_NENHUM)
+            t.tipo = TIPO_SERVIDOR;
 
         if (!campo_cor(campos[1], &t))
         {
@@ -762,13 +787,19 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
          * B 1.1). Sem periódica nenhuma não há o que escalonar: continua
          * sendo erro, como no Projeto A. Com aperiódicas e nenhum servidor,
          * elas chegam e esperam para sempre na fila: o usuário é avisado.
-         * TODO [7]: servidor conta como periódica aqui (é uma), e
-         * 'servidores' passa a ser contado de verdade. */
+         * TODO [prof 26/11]: sem servidor elas concorrem DIRETO com as
+         * periódicas. Trocar o aviso abaixo por "concorrem direto com as
+         * periodicas" e repensar o erro de "nenhuma periodica": um arquivo
+         * só de aperiódicas passa a ser simulável, e recusá-lo seria
+         * recusar arquivo válido (req. 3.3.7). */
         int periodicas = 0, aperiodicas = 0, servidores = 0;
 
         for (int i = 0; i < e->ntarefas; i++)
         {
-            if (e->tarefas[i].tipo == TIPO_PERIODICA)
+            TipoTarefa tipo = e->tarefas[i].tipo;
+            if (tipo == TIPO_SERVIDOR)
+                servidores++, periodicas++; /* servidor É periódica (req. B 2) */
+            else if (tipo == TIPO_PERIODICA)
                 periodicas++;
             else
                 aperiodicas++;
