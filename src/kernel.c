@@ -309,10 +309,7 @@ static int existe_servidor(const Estado *e)
  *   [8.2] EDF: U <= 1 * ncpus                 (cap. 2.4.2)
  * Com prazo < período usa a densidade C/D no lugar de C/P [8.2]: mais
  * conservador, pode recusar um conjunto que daria certo.
- * São testes SUFICIENTES: passar garante; reprovar não prova que perderia
- * prazo. Com N CPUs e fila global, a literatura mostra conjuntos com U pouco
- * acima de 1 que perdem prazo mesmo em várias CPUs (efeito Dhall); o "vezes
- * ncpus" é a regra do professor, não um resultado do livro.
+ * Testes suficientes; o "vezes ncpus" é regra do professor (26/11).
  *   [8.3] Servidores: PS e SS = Cs/Ps; BS não entra (não tem capacidade nem
  *         período, cap. 2.8.1). DS no RM: as outras tarefas têm de caber
  *         em ln((U_DS + 2) / (2 U_DS + 1)) * ncpus (equação [19]); no EDF o
@@ -341,11 +338,9 @@ static double carga(const TCB *t, int tem_servidor)
     int p = abs(t->periodo); /* esporádica: período negativo = intervalo mínimo */
     int div = (t->prazo > 0 && t->prazo < p) ? t->prazo : p; /* [8.2] C/D se D < P */
 
-    if (t->tipo == TIPO_APERIODICA)                /* [8.4] garantia na chegada */
-        return 0.0;
-    if (t->tipo == TIPO_ESPORADICA && tem_servidor) /* [8.4] já está no Cs/Ps   */
-        return 0.0;
-    if (t->tipo_servidor == SERV_BS)               /* [8.3] BS não tem Cs/Ps    */
+    /* Fora: RECUSADA, aperiódica e esporádica com servidor [8.4], BS [8.3]. */
+    if (t->estado == EST_RECUSADA || t->tipo == TIPO_APERIODICA || t->tipo_servidor == SERV_BS ||
+        (t->tipo == TIPO_ESPORADICA && tem_servidor))
         return 0.0;
     return div > 0 ? (double)t->duracao / div : 0.0;
 }
@@ -363,7 +358,7 @@ static double utilizacao(const Estado *e, int ate, int *n, double *u_ds)
     for (int i = 0; i <= ate; i++)
     {
         const TCB *t = &e->tarefas[i];
-        double c = t->estado == EST_RECUSADA ? 0.0 : carga(t, tem_servidor);
+        double c = carga(t, tem_servidor);
         if (c <= 0.0)
             continue;
         (*n)++;
@@ -389,38 +384,32 @@ static double limite_utilizacao(const Estado *e, int n)
     return n * (pow(2.0, 1.0 / n) - 1.0) * e->ncpus;
 }
 
-/* O conjunto 0..ate (sem as RECUSADAS) é escalonável? 1 = sim; 0 = não, com
- * o motivo em nome de 'quem' (a tarefa sendo testada). Algoritmo sem teste
- * devolve sempre 1. Na carga, ate = quem; na edição (C4), ate = a última. */
-static int escalonabilidade_admitir(const Estado *e, int ate, int quem,
-                                    char *motivo, int tam)
+/* O conjunto 0..i (sem as RECUSADAS) é escalonável? 1 = sim; 0 = não, com
+ * o motivo em nome da tarefa i. Só para algoritmo com teste (RM/EDF). */
+static int escalonabilidade_admitir(const Estado *e, int i, char *motivo, int tam)
 {
     int n;
     double u_ds;
-    double u = utilizacao(e, ate, &n, &u_ds);
+    double u = utilizacao(e, i, &n, &u_ds);
     double lim = limite_utilizacao(e, n);
-    const char *id = e->tarefas[quem].id;
+    int ds_rm = u_ds > 0 && str_igual_ci(e->algoritmo, "RM");
 
-    if (lim < 0)
-        return 1;
-    if (u_ds > 0 && str_igual_ci(e->algoritmo, "RM"))
-    {
+    if (ds_rm)
         lim = log((u_ds + 2.0) / (2.0 * u_ds + 1.0)) * e->ncpus; /* eq. [19] */
-        if (u <= lim + FOLGA_U)
-            return 1;
+    else
+        u += u_ds; /* EDF: o DS é só mais uma periódica */
+    if (u <= lim + FOLGA_U)
+        return 1;
+    if (ds_rm)
         snprintf(motivo, tam,
                  "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
                  "(RM com DS de U = %.3f, equacao [19], %d CPU(s))",
-                 id, u, lim, u_ds, e->ncpus);
-        return 0;
-    }
-    u += u_ds; /* EDF: o DS é só mais uma periódica */
-    if (u <= lim + FOLGA_U)
-        return 1;
-    snprintf(motivo, tam,
-             "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
-             "(%s, %d tarefa(s), %d CPU(s))",
-             id, u, lim, e->algoritmo, n, e->ncpus);
+                 e->tarefas[i].id, u, lim, u_ds, e->ncpus);
+    else
+        snprintf(motivo, tam,
+                 "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
+                 "(%s, %d tarefa(s), %d CPU(s))",
+                 e->tarefas[i].id, u, lim, e->algoritmo, n, e->ncpus);
     return 0;
 }
 
@@ -445,7 +434,7 @@ static void escalonabilidade_testar_carga(Estado *e, Diagnostico *d)
     for (int i = 0; i < e->ntarefas; i++)
     {
         TCB *t = &e->tarefas[i];
-        if (escalonabilidade_admitir(e, i, i, motivo, sizeof motivo))
+        if (escalonabilidade_admitir(e, i, motivo, sizeof motivo))
             continue;
         t->estado = EST_RECUSADA;
         t->proxima_ativacao = SEM_CHEGADA;
@@ -626,8 +615,8 @@ static void ativar(Simulacao *s)
         if (tarefa->estado == EST_INATIVA)
         {
             ativar_tarefa(tarefa, executando->tick); /* livre: começa já */
-            s->precisa_escalonar = 1;                /* EVENTO: uma PRONTA nova na fila (na
-                                                      * seção 7, um servidor reage a ela) */
+            s->precisa_escalonar = 1; /* EVENTO: uma PRONTA nova na fila (na
+                                       * seção 7, um servidor reage a ela) */
         }
         else if (tarefa->estado != EST_CONCLUIDA)
             tarefa->pendentes++; /* ocupada: espera a vez. NÃO é evento: a
@@ -1531,8 +1520,7 @@ int sim_trocar_algoritmo(Simulacao *s, const char *nome,
         char lista[128];
         listar_algoritmos(lista, sizeof lista);
         snprintf(motivo, motivo_tam, "O algoritmo '%s' nao existe (disponiveis: %s). "
-                                     "Adicione-o em \"novo algoritmo\".",
-                 nome, lista);
+                 "Adicione-o em \"novo algoritmo\".", nome, lista);
         return 0;
     }
 
