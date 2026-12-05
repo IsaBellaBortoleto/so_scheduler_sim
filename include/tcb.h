@@ -73,13 +73,17 @@ const char *servidor_tipo_nome(TipoServidor t);
  * Projeto B identifica os servidores pelo id (BSxx, PSxx, DSxx, SSxx). */
 #define MAX_ID 16
 
-/* Os cinco estados de uma tarefa (ciclo de vida, Maziero 4.4). */
+/* Os cinco estados do ciclo de vida (Maziero 4.4) e RECUSADA (req. B 3):
+ * reprovada no teste de escalonabilidade, nunca chega (proxima_ativacao =
+ * SEM_CHEGADA). Estado final; fica depois de CONCLUIDA para a edição manual
+ * (que vai de INATIVA a CONCLUIDA) não alcançar. */
 typedef enum {
     EST_INATIVA = 0, /* esperando a próxima chegada (ou antes do ingresso) */
     EST_PRONTA,      /* chegou e espera CPU na fila global                 */
     EST_EXECUTANDO,  /* ocupa uma CPU                                      */
     EST_SUSPENSA,    /* parada; no Projeto A só pela edição manual         */
-    EST_CONCLUIDA    /* fez as 10 execuções                                */
+    EST_CONCLUIDA,   /* fez as 10 execuções                                */
+    EST_RECUSADA     /* reprovada no teste de escalonabilidade (req. B 3)  */
 } EstadoTarefa;
 
 /* O nome do estado como texto ("PRONTA"...), para a página e a edição. */

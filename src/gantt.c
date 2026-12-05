@@ -19,7 +19,7 @@
  *   PRONTA (na fila) .... AUSÊNCIA de cor — apenas o contorno da célula.
  *   SUSPENSA ............ cor PRETA com preenchimento DIFERENTE do sólido
  *                         usado na execução (aqui: pontilhado).
- *   INATIVA/CONCLUIDA ... nada desenhado.
+ *   INATIVA/CONCLUIDA/RECUSADA ... nada desenhado.
  *
  * Eixo Y (requisito 2.5): "a ordem em que as tarefas aparecem no eixo Y deve
  * ser decrescente em relação ao ID" — o MENOR id fica encostado no eixo X
@@ -346,7 +346,7 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
                 celula(saida, x, y, "none", "#555");
             else if (tc->estado == EST_SUSPENSA)
                 celula(saida, x, y, "url(#susp)", "black");
-            /* INATIVA/CONCLUIDA: nada. */
+            /* INATIVA/CONCLUIDA/RECUSADA: nada. */
 
             /* [9.1] Servidor ativo: retângulo de borda preta com a
              * aperiódica atendida dentro. No-op até existir servidor. */

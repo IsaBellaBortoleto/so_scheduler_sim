@@ -153,6 +153,8 @@ const char *estado_nome(EstadoTarefa e)
             return "SUSPENSA";
         case EST_CONCLUIDA:
             return "CONCLUIDA";
+        case EST_RECUSADA:
+            return "RECUSADA";
 
     }
     /* O switch cobre todo o enum, mas um valor invalido (memoria estragada)

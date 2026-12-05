@@ -64,7 +64,8 @@ static int existe_servidor(const Estado *e);
  * nada pra simular). Usada por sim_iniciar/sim_avancar pra decidir
  * s->terminada. Sem servidor, aperiódica e esporádica nunca executam: não
  * entram na conta, senão a simulação só pararia no limite de ticks (o
- * parser já avisou que elas não executam). */
+ * parser já avisou que elas não executam).
+ * RECUSADA conta como terminada (nunca executa). */
 static int todas_concluidas(const Estado *e)
 {
     int esperar_aperiodicas = existe_servidor(e);
@@ -74,7 +75,7 @@ static int todas_concluidas(const Estado *e)
         const TCB *t = &e->tarefas[i];
         if (t->tipo != TIPO_PERIODICA && !esperar_aperiodicas)
             continue;
-        if (t->estado != EST_CONCLUIDA)
+        if (t->estado != EST_CONCLUIDA && t->estado != EST_RECUSADA)
             return 0;
     }
     return 1;
@@ -705,7 +706,8 @@ static void verificar_prazos(Simulacao *s)
     for (int i = 0; i < executando->ntarefas; i++)
     {
         TCB *tarefa = &executando->tarefas[i];
-        if (tarefa->estado != EST_INATIVA && tarefa->estado != EST_CONCLUIDA &&
+        if ((tarefa->estado == EST_PRONTA || tarefa->estado == EST_EXECUTANDO ||
+             tarefa->estado == EST_SUSPENSA) &&
             tem_prazo(tarefa) && /* [6.5] */
             executando->tick >= tarefa->deadline_abs)
             tarefa->perdeu_prazo = 1;
@@ -998,6 +1000,17 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
         return 0;
     }
     tarefa = &s->atual.tarefas[indice];
+
+    /* RECUSADA não aceita edição nenhuma (req. B 3). */
+    if (tarefa->estado == EST_RECUSADA)
+    {
+        snprintf(motivo, motivo_tam,
+                 "A tarefa %s foi recusada no teste de escalonabilidade e nao pode "
+                 "ser editada; corrija o arquivo e carregue de novo.",
+                 id_tarefa);
+        return 0;
+    }
+
     /* "Ativa" = tem uma execução em andamento (chegou e ainda não acabou). */
     ativa = tarefa->estado == EST_PRONTA || tarefa->estado == EST_EXECUTANDO ||
             tarefa->estado == EST_SUSPENSA;
