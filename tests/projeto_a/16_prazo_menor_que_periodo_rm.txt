@@ -6,6 +6,8 @@
 # ESPERADO: T2[0,2) T3[2,4) T1[4,5) T2[5,7) -> T1 PERDE o prazo no tick 7
 # (X no Gantt), continua e termina em t=9. Repete em t=27 e t=47.
 # Compare com 16_prazo_menor_que_periodo_edf.txt: o EDF nao perde nenhum.
+# PROJETO B (req. B 3): densidade 3/7 + 2/4 = 0,929 > 0,828: a T2 e recusada
+# com aviso e ninguem perde prazo.
 RM;0;1
 1;E63946;0;3;20;7
 2;2A9D8F;0;2;5;4

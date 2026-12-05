@@ -4,6 +4,8 @@
 # estao ativas.
 # ESPERADO: T3 fica PRONTA (sem cor) por longos trechos e perde prazos;
 # so executa de verdade quando T1 e T2 terminam as 10 execucoes.
+# PROJETO B (req. B 3): a tarefa 2 leva U a 0,833 > 0,828 e e recusada com
+# aviso; a T3 deixa de perder prazo. O ESPERADO acima vale para o A.
 RM;0;1
 1;E63946;0;1;2;2
 2;2A9D8F;0;1;3;3

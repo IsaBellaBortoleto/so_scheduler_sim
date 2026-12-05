@@ -12,6 +12,14 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
 "Observado" = resultado ao rodar o arquivo inteiro ("executar tudo") em
 15/10/2026. Se mudar depois de alguma alteracao no codigo, conferir o porque.
 
+PROJETO B (05/12/2026): o teste de escalonabilidade (req. B 3) roda na carga
+e recusa, com aviso, a tarefa que levaria U acima do limite do algoritmo
+(RM n(2^(1/n)-1), EDF 1, os dois vezes o numero de CPUs). Os arquivos que
+sobrecarregavam de proposito perderam essa tarefa: o "observado" do Projeto A
+ficou registrado e o do Projeto B vem logo abaixo. A recusa e o req. B 3
+funcionando, nao um erro. Perda de prazo num conjunto ACEITO pelo teste:
+tests/projeto_b/05 e 06 (2 CPUs).
+
 
 ARQUIVOS QUE DEVEM CARREGAR
 ---------------------------
@@ -27,12 +35,19 @@ ARQUIVOS QUE DEVEM CARREGAR
                             arquivo do professor)
                             observado: termina no tick 2748 em 0,5 s;
                             SVG exportado com ~5,4 MB
+                            Projeto B: as tarefas 190 a 200 sao recusadas
+                            (cada uma levaria U acima de 5,555, o limite do
+                            RM com 190 tarefas e 8 CPUs); 11 avisos;
+                            termina no tick 2745
 
 04_estouro_de_prazo.txt     carga de 120% em 1 CPU
                             observado: termina no tick 93; a T3 recebe as
                             10 chegadas (ticks 0, 10, ..., 90) e as 5
                             primeiras execucoes perdem o prazo: um X em
                             cada tick 10, 20, 30, 40 e 50
+                            Projeto B: a tarefa 2 e recusada (U = 0,900 >
+                            0,828, RM com 2 tarefas); nenhum prazo perdido;
+                            termina no tick 93
 
 05_sorteio.txt              empate em todos os criterios do 4.3
                             observado: 10 sorteios, estrela no Gantt
@@ -41,6 +56,9 @@ ARQUIVOS QUE DEVEM CARREGAR
                             executar no RM
                             observado: T3 fica pronta (sem cor) por longos
                             trechos e perde o prazo no tick 12; termina no
+                            tick 111
+                            Projeto B: a tarefa 2 e recusada (U = 0,833 >
+                            0,828); a T3 nao perde mais o prazo; termina no
                             tick 111
 
 07_aperiodicas_misturadas.txt
@@ -80,6 +98,11 @@ ARQUIVOS QUE DEVEM CARREGAR
 14_livro_figura_2_6_rm.txt  Figura 2.6, caso (b): RM
                             observado: igual ao livro: a T2 (tarefa B) perde
                             o prazo em t=50
+                            Projeto B: a T2 e recusada (U = 1,000 > 0,828).
+                            O livro usa este conjunto justamente para mostrar
+                            o RM falhando com U = 100%; o teste do RM pega o
+                            caso antes. Termina no tick 190. O _edf carrega
+                            inteiro (U = 1 <= 1)
 
 14_livro_figura_2_6_edf.txt Figura 2.6, caso (a): EDF
                             observado: igual ao livro: T2 termina em t=45,
@@ -97,19 +120,27 @@ ARQUIVOS QUE DEVEM CARREGAR
                             observado (20/10): T2[0,2) T3[2,4) T1[4,5)
                             T2[5,7) T1[7,9); T1 perde o prazo em t=7, 27 e
                             47; fim no tick 183
+                            Projeto B: a T2 e recusada (densidade C/D:
+                            3/7 + 2/4 = 0,929 > 0,828); nenhum prazo
+                            perdido; fim no tick 183
 
 16_prazo_menor_que_periodo_edf.txt
                             mesmo conjunto, EDF
                             observado (20/10): T2[0,2) T1[2,5) T3[5,7)
                             T2[7,9); nenhum prazo perdido; fim no tick 183
+                            Projeto B: a T3 e recusada (densidade 3/7 + 2/4
+                            + 2/8 = 1,179 > 1), embora o conjunto inteiro
+                            nao perdesse prazo: com prazo < periodo, a
+                            densidade e um teste so SUFICIENTE (pode recusar
+                            o que daria certo). Fim no tick 183
 
 17_cenario4_professor.txt   entrada do professor (26/11): EDF, quantum 2,
                             1 CPU, t01..t05 com prazo = periodo
                             observado (29/11, por script): fim no tick
                             870, nenhum prazo perdido -- conferir no Gantt.
-                            U = 1,018 > 1: no Projeto B o teste de
-                            escalonabilidade do EDF com 1 CPU [8] recusa
-                            a ultima tarefa que estourar o limite.
+                            Projeto B: a t05 e recusada (U = 1,018 > 1, EDF
+                            com 1 CPU); termina no tick 775. A confirmar
+                            com o professor (o caso e dele).
 
 
 ARQUIVOS FEITOS PARA FALHAR (devem ser recusados com mensagem clara)

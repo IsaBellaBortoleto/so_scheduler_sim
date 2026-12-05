@@ -2,6 +2,9 @@
 # ESPERADO: as tarefas de menor prioridade perdem o prazo (marca X no
 # Gantt); quem perdeu o prazo CONTINUA executando ate terminar; a
 # simulacao termina sozinha, sem travar.
+# PROJETO B (req. B 3): a tarefa 2 leva U a 0,900 > 0,828 e e recusada com
+# aviso; ninguem perde prazo. O ESPERADO acima vale para o Projeto A.
+# Perda de prazo que passa no teste: tests/projeto_b/05 e 06.
 RM;0;1
 1;E63946;0;2;4;4
 2;2A9D8F;0;2;5;5

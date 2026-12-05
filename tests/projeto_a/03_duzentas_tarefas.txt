@@ -1,6 +1,8 @@
 # TESTE: 200 tarefas, RM, 8 CPUs (porte do arquivo do professor, ~4 KB).
 # ESPERADO: carrega, executa tudo, a tela continua respondendo e a
 # exportacao gera a imagem inteira.
+# PROJETO B (req. B 3): as tarefas 190 a 200 levariam U acima do limite do
+# RM (5,555 com 8 CPUs) e sao recusadas com aviso; o resto executa.
 RM;4;8
 1;2A9D8F;2;4;120;120
 2;F4A261;4;1;50;50

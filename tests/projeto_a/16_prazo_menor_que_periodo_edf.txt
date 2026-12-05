@@ -4,6 +4,9 @@
 # O EDF olha o prazo absoluto (chegada + Di): em t=2 o T1 (prazo 7) passa
 # na frente do T3 (prazo 8).
 # ESPERADO: T2[0,2) T1[2,5) T3[5,7) T2[7,9); nenhum prazo perdido.
+# PROJETO B (req. B 3): densidade 3/7 + 2/4 + 2/8 = 1,179 > 1: a T3 e
+# recusada com aviso, embora o conjunto nao perdesse prazo (a densidade
+# e um teste so suficiente).
 EDF;0;1
 1;E63946;0;3;20;7
 2;2A9D8F;0;2;5;4
