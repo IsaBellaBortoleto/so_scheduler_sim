@@ -1,0 +1,12 @@
+# TESTE: o mesmo conjunto de 05, com RM, 2 CPUs.
+# U = 1,309 <= limite 3(2^(1/3) - 1) x 2 CPUs = 1,560: nenhuma recusada.
+# O RM da prioridade a t1 e t2 (periodo 10) sobre a t3 (periodo 11): em
+# todo periodo de 10 elas ocupam as duas CPUs nos 2 primeiros ticks, e a t3
+# nunca consegue os 10 ticks antes do prazo.
+# ESPERADO: nenhum aviso; a t3 perde o prazo nos ticks 11, 22, 33, 44, 55,
+# 66, 77, 88 e 110 (9 X no Gantt); fim no tick 120.
+# POR QUE: mesmo motivo do 05 (efeito Dhall), agora no RM.
+RM;0;2
+t1;E63946;0;2;10
+t2;2A9D8F;0;2;10
+t3;264653;0;10;11

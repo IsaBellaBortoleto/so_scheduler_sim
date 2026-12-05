@@ -25,6 +25,18 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
                             ordenada; e3 sem ocorrencia, ignorada; nenhum
                             servidor); e2 com virgulas sobrando carrega
 
+05_passa_no_teste_e_perde_prazo_edf.txt
+                            observado (05/12): EDF, 2 CPUs, U = 1,309 <= 2,
+                            nenhum aviso; a t3 perde o prazo no tick 11;
+                            fim no tick 109. Mostra que o teste "vezes
+                            ncpus" (professor, 26/11) nao garante prazos
+                            com varias CPUs (efeito Dhall)
+
+06_passa_no_teste_e_perde_prazo_rm.txt
+                            observado (05/12): o mesmo com RM, U = 1,309 <=
+                            1,560; a t3 perde o prazo 9 vezes (ticks 11,
+                            22, ..., 88 e 110); fim no tick 120
+
 erro_01_lista_eventos.txt   observado: recusado com 2 erros (linhas 8 e 9:
                             "x" e "-3" nao sao instantes)
 

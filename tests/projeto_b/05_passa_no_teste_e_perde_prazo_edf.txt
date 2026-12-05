@@ -1,0 +1,14 @@
+# TESTE: perda de prazo num conjunto ACEITO pelo teste de escalonabilidade.
+# EDF, 2 CPUs: U = 2/10 + 2/10 + 10/11 = 1,309 <= limite 1 x 2 CPUs = 2
+# (professor, 26/11: o numero de CPUs multiplica o teto do algoritmo).
+# Nenhuma tarefa e recusada.
+# No tick 0 o EDF poe t1 e t2 (prazo 10) nas duas CPUs; a t3 (prazo 11) so
+# comeca no tick 2 e precisa de 10 ticks: termina no 12.
+# ESPERADO: nenhum aviso; a t3 PERDE o prazo no tick 11 (X no Gantt),
+# continua e termina no 12 (req. 3.3 do Projeto A); fim no tick 109.
+# POR QUE: com fila global e N CPUs, U <= N nao garante os prazos (efeito
+# Dhall). O teste "vezes ncpus" e suficiente com 1 CPU, nao com varias.
+EDF;0;2
+t1;E63946;0;2;10
+t2;2A9D8F;0;2;10
+t3;264653;0;10;11
