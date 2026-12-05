@@ -40,6 +40,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <math.h>
 
 /* Acha a POSIÇÃO de uma tarefa no vetor a partir do ID que o usuário vê.
  * São coisas diferentes: o ID é o TEXTO do arquivo ("t06", "7"...), a
@@ -208,9 +209,9 @@ static int calcular_limite(const Estado *e)
 static void ativar_tarefa(TCB *t, int tick)
 {
     t->estado = EST_PRONTA;
-    t->exec_restante = t->duracao;  /* uma execução inteira pela frente */
-    t->quantum_restante = 0;        /* definido em escalonar(), ao ganhar CPU */
-    t->ativacao = tick;             /* quando ESTA execução começou       */
+    t->exec_restante = t->duracao;     /* uma execução inteira pela frente */
+    t->quantum_restante = 0;           /* definido em escalonar(), ao ganhar CPU */
+    t->ativacao = tick;                /* quando ESTA execução começou       */
     t->deadline_abs = tick + t->prazo; /* o prazo conta a partir da chegada */
     t->perdeu_prazo = 0;
     t->cpu = -1;
@@ -295,64 +296,162 @@ static int existe_servidor(const Estado *e)
     return 0;
 }
 
-/* ------- Projeto B: teste de escalonabilidade (esqueleto [8], req. B 3) ------
+/* ------- Projeto B: teste de escalonabilidade ([8], req. B 3) --------------
  * O enunciado escreve "teste de escalabilidade"; é o do cap. 2.3.3/2.4.
  * Fica aqui, e não num arquivo próprio, porque a entrega no Moodle tem
- * limite de arquivos. Roda ANTES de qualquer tarefa ser aceita: na carga
- * (sim_iniciar), na edição (sim_editar_tarefa) e na chegada de aperiódica.
- * ESQUELETO: aceita tudo, para a simulação ficar igual à de antes.
- * O que falta (números do kanban):
- *   [8.1] RM:  U <= n(2^(1/n) - 1). Decidir se, quando falha, usa a análise
- *              de tempo de resposta (seção 2.5) antes de recusar.
- *   [8.2] EDF: U <= 1; com prazo < período, densidade C/D.
- *   [8.3] Servidores: PS e SS = Cs/Ps; DS pela equação [19]; BS não consome.
- *   [8.4] Esporádica = periódica de período |P| (C/|P|); aperiódica passa
- *         por garantia na chegada. Sem servidor ela concorre direto
- *         (professor 26/11): decidir como entra na conta.
- *   [8.5] N CPUs (professor 26/11): o nº de CPUs MULTIPLICA o teto do
- *         algoritmo -- EDF 1 CPU = 1, 2 CPUs = 2, 3 CPUs = 3; RM idem.
- *   [8.6] Mensagem: "tarefa X impedida de ser escalonada: motivo", com U,
- *         limite e algoritmo (professor 19/11).
- *   Algoritmo criado pelo usuário (req. 4.2): sem teste conhecido; decidir.
- *   Ao usar pow(): no Linux o Makefile precisa de -lm (LDLIBS). */
+ * limite de 20 arquivos. Roda ANTES de a tarefa ser aceita: na carga
+ * (sim_iniciar) e, no C4, na edição (sim_editar_tarefa).
+ *
+ * SÓ POR UTILIZAÇÃO, sem análise de tempo de resposta: o professor (26/11)
+ * falou em "teto do uso do processador" do algoritmo, multiplicado pelo nº
+ * de CPUs [8.5]:
+ *   [8.1] RM:  U <= n(2^(1/n) - 1) * ncpus   (cap. 2.4, equação [2])
+ *   [8.2] EDF: U <= 1 * ncpus                 (cap. 2.4.2)
+ * Com prazo < período usa a densidade C/D no lugar de C/P [8.2]: mais
+ * conservador, pode recusar um conjunto que daria certo.
+ * São testes SUFICIENTES: passar garante; reprovar não prova que perderia
+ * prazo. Com N CPUs e fila global, a literatura mostra conjuntos com U pouco
+ * acima de 1 que perdem prazo mesmo em várias CPUs (efeito Dhall); o "vezes
+ * ncpus" é a regra do professor, não um resultado do livro.
+ *   [8.3] Servidores: PS e SS = Cs/Ps; BS não entra (não tem capacidade nem
+ *         período, cap. 2.8.1). DS no RM: as outras tarefas têm de caber
+ *         em ln((U_DS + 2) / (2 U_DS + 1)) * ncpus (equação [19]); no EDF o
+ *         DS é só mais uma periódica (professor 26/11: "o servidor é uma
+ *         tarefa periódica e deve ser tratado como tal").
+ *   [8.4] Esporádica = periódica de período |P| (C/|P|) SÓ sem servidor no
+ *         arquivo, quando concorre direto (professor 26/11). Com servidor,
+ *         a carga dela já está no Cs/Ps do servidor: somar de novo contaria
+ *         duas vezes. TODO [8.4]: aperiódica passa por garantia na CHEGADA
+ *         (depende dos servidores, [7.2]); por enquanto fica fora da conta.
+ *   [8.6] Reprovada: estado RECUSADA e aviso "tarefa X impedida de ser
+ *         escalonada: ..." com U, limite e algoritmo (professor 19/11). O
+ *         resto do arquivo carrega (req. 3.3.7: preferir aviso a recusar).
+ * Algoritmo criado pelo usuário (req. 4.2): não há teste conhecido para um
+ * critério qualquer, então aceita todas, com UM aviso dizendo isso.
+ * Trocar de algoritmo ou de nº de CPUs no meio NÃO testa de novo: isso não é
+ * "aceitar tarefa" (req. B 3), e a simulação mostra as perdas de prazo. */
 
-/* Utilização: soma de C/P das tarefas aceitas mais a 'i'.
- * TODO [8.1-8.4]: somar por tipo (ver acima). */
-static double utilizacao(const Estado *e, int i)
+/* Folga das comparações: somas como 1/3 + 1/3 + 1/3 em double podem passar
+ * do limite por 1e-16 e recusariam um conjunto que fecha exato. */
+#define FOLGA_U 1e-9
+
+/* Quanto UMA tarefa pesa em U; 0 = fica fora da conta. */
+static double carga(const TCB *t, int tem_servidor)
 {
-    (void)e;
-    (void)i;
-    return 0.0;
+    int p = abs(t->periodo); /* esporádica: período negativo = intervalo mínimo */
+    int div = (t->prazo > 0 && t->prazo < p) ? t->prazo : p; /* [8.2] C/D se D < P */
+
+    if (t->tipo == TIPO_APERIODICA)                /* [8.4] garantia na chegada */
+        return 0.0;
+    if (t->tipo == TIPO_ESPORADICA && tem_servidor) /* [8.4] já está no Cs/Ps   */
+        return 0.0;
+    if (t->tipo_servidor == SERV_BS)               /* [8.3] BS não tem Cs/Ps    */
+        return 0.0;
+    return div > 0 ? (double)t->duracao / div : 0.0;
 }
 
-/* Teto de U para o algoritmo de 'e' com n tarefas, já vezes e->ncpus [8.5].
- * TODO [8.1][8.2][8.5]. */
+/* U das tarefas 0..ate que não estão RECUSADAS. O DS vai à parte, em *u_ds
+ * (no RM ele tem limite próprio, eq. [19]); *n = quantas entraram na conta
+ * (o n da fórmula do RM). 'ate' = ntarefas - 1 olha o conjunto inteiro. */
+static double utilizacao(const Estado *e, int ate, int *n, double *u_ds)
+{
+    int tem_servidor = existe_servidor(e);
+    double u = 0.0;
+
+    *n = 0;
+    *u_ds = 0.0;
+    for (int i = 0; i <= ate; i++)
+    {
+        const TCB *t = &e->tarefas[i];
+        double c = t->estado == EST_RECUSADA ? 0.0 : carga(t, tem_servidor);
+        if (c <= 0.0)
+            continue;
+        (*n)++;
+        if (t->tipo_servidor == SERV_DS)
+            *u_ds += c;
+        else
+            u += c;
+    }
+    return u;
+}
+
+/* Teto de U do algoritmo de 'e' para n tarefas, já vezes ncpus [8.5].
+ * Negativo = algoritmo sem teste conhecido (criado pelo usuário). O nome
+ * decide porque RM e EDF também são registrados como texto (escalonador.c). */
 static double limite_utilizacao(const Estado *e, int n)
 {
-    (void)n;
-    return (double)e->ncpus;
+    if (str_igual_ci(e->algoritmo, "EDF"))
+        return 1.0 * e->ncpus;
+    if (!str_igual_ci(e->algoritmo, "RM"))
+        return -1.0;
+    if (n <= 1)
+        return 1.0 * e->ncpus; /* n(2^(1/n) - 1) com n = 1 dá 1 */
+    return n * (pow(2.0, 1.0 / n) - 1.0) * e->ncpus;
 }
 
-/* A tarefa 'i' pode entrar no conjunto já aceito? 1 = sim; 0 = não, com
- * o motivo. TODO [8.6]: ao reprovar, preencher 'motivo' com "tarefa %s
- * impedida de ser escalonada: U = %.3f > limite %.3f (%s)". Usar também
- * em sim_editar_tarefa. */
-static int escalonabilidade_admitir(const Estado *e, int i, char *motivo, int tam)
+/* O conjunto 0..ate (sem as RECUSADAS) é escalonável? 1 = sim; 0 = não, com
+ * o motivo em nome de 'quem' (a tarefa sendo testada). Algoritmo sem teste
+ * devolve sempre 1. Na carga, ate = quem; na edição (C4), ate = a última. */
+static int escalonabilidade_admitir(const Estado *e, int ate, int quem,
+                                    char *motivo, int tam)
 {
-    (void)motivo;
-    (void)tam;
-    return utilizacao(e, i) <= limite_utilizacao(e, e->ntarefas);
+    int n;
+    double u_ds;
+    double u = utilizacao(e, ate, &n, &u_ds);
+    double lim = limite_utilizacao(e, n);
+    const char *id = e->tarefas[quem].id;
+
+    if (lim < 0)
+        return 1;
+    if (u_ds > 0 && str_igual_ci(e->algoritmo, "RM"))
+    {
+        lim = log((u_ds + 2.0) / (2.0 * u_ds + 1.0)) * e->ncpus; /* eq. [19] */
+        if (u <= lim + FOLGA_U)
+            return 1;
+        snprintf(motivo, tam,
+                 "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
+                 "(RM com DS de U = %.3f, equacao [19], %d CPU(s))",
+                 id, u, lim, u_ds, e->ncpus);
+        return 0;
+    }
+    u += u_ds; /* EDF: o DS é só mais uma periódica */
+    if (u <= lim + FOLGA_U)
+        return 1;
+    snprintf(motivo, tam,
+             "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
+             "(%s, %d tarefa(s), %d CPU(s))",
+             id, u, lim, e->algoritmo, n, e->ncpus);
+    return 0;
 }
 
-/* Na carga: testa as tarefas na ordem do arquivo; a reprovada fica de fora
- * com aviso em 'd' (preferir aviso a recusar o arquivo, req. 3.3.7).
- * TODO [8.6]: decidir como "tirar do jogo" (tirar do vetor mexe nos
- * índices; marcar CONCLUIDA não). 'd' pode ser NULL. */
+/* Na carga: testa as tarefas na ordem do arquivo; cada uma entra se o
+ * conjunto aceito até ali, mais ela, continuar escalonável. A reprovada vira
+ * RECUSADA e nunca chega (proxima_ativacao = SEM_CHEGADA; sem isso, ativar()
+ * contaria as chegadas dela como pendentes). Continua no vetor, e não é
+ * apagada, para os índices não mudarem e ela aparecer na tabela e no JSON.
+ * 'd' pode ser NULL. */
 static void escalonabilidade_testar_carga(Estado *e, Diagnostico *d)
 {
-    (void)d;
-    (void)escalonabilidade_admitir;
-    (void)e;
+    char motivo[MAX_DIAG_TXT];
+
+    if (limite_utilizacao(e, 0) < 0)
+    {
+        if (d)
+            diag_aviso(d, "algoritmo %s nao tem teste de escalonabilidade "
+                          "conhecido: as tarefas foram aceitas sem teste",
+                       e->algoritmo);
+        return;
+    }
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        TCB *t = &e->tarefas[i];
+        if (escalonabilidade_admitir(e, i, i, motivo, sizeof motivo))
+            continue;
+        t->estado = EST_RECUSADA;
+        t->proxima_ativacao = SEM_CHEGADA;
+        if (d)
+            diag_aviso(d, "%s", motivo);
+    }
 }
 
 /* ------------------- Projeto B: servidores (esqueleto [7]) ---------------- */
@@ -527,8 +626,8 @@ static void ativar(Simulacao *s)
         if (tarefa->estado == EST_INATIVA)
         {
             ativar_tarefa(tarefa, executando->tick); /* livre: começa já */
-            s->precisa_escalonar = 1; /* EVENTO: uma PRONTA nova na fila (na
-                                       * seção 7, um servidor reage a ela) */
+            s->precisa_escalonar = 1;                /* EVENTO: uma PRONTA nova na fila (na
+                                                      * seção 7, um servidor reage a ela) */
         }
         else if (tarefa->estado != EST_CONCLUIDA)
             tarefa->pendentes++; /* ocupada: espera a vez. NÃO é evento: a
@@ -570,7 +669,7 @@ static void escalonar(Simulacao *s)
     /* 1) Montar a lista de candidatos */
     int candidatos[e->ntarefas];
     int n_candidatos = 0;
-    
+
     for (int i = 0; i < e->ntarefas; i++)
     {
         if ((e->tarefas[i].estado == EST_PRONTA || e->tarefas[i].estado == EST_EXECUTANDO) &&
@@ -586,7 +685,7 @@ static void escalonar(Simulacao *s)
     {
         escalonador_ordenar(s->esc, e, candidatos, n_candidatos);
     }
-    
+
     /* 3) Determinar quantos vencedores teremos (menor entre candidatos e cpus) */
     int vencedores = (n_candidatos < e->ncpus) ? n_candidatos : e->ncpus;
 
@@ -609,11 +708,11 @@ static void escalonar(Simulacao *s)
             // Procura a primeira CPU livre
             for (int c = 0; c < e->ncpus; c++)
             {
-                if (e->cpus[c].tarefa == -1) 
+                if (e->cpus[c].tarefa == -1)
                 {
                     e->tarefas[id].cpu = c;
-                    e->cpus[c].tarefa = id;    
-                    e->tarefas[id].estado = EST_EXECUTANDO; 
+                    e->cpus[c].tarefa = id;
+                    e->tarefas[id].estado = EST_EXECUTANDO;
                     e->tarefas[id].quantum_restante = e->quantum;
                     break;
                 }
@@ -637,59 +736,59 @@ static void executar(Simulacao *s)
      * EVENTOS (precisa_escalonar). Roda depois do tick++ sem problema: não
      * lê o tick, só contabiliza o intervalo [tick-1, tick) que acabou. */
     Estado *executando = &s->atual;
-    for(int i = 0; i < executando->ntarefas; i++)
+    for (int i = 0; i < executando->ntarefas; i++)
     {
-         TCB *tarefa = &executando->tarefas[i];
-         if (tarefa->estado == EST_EXECUTANDO)
-         {
-             /* [7.7] Aperiódica presa a um servidor: o tick sai também da
-              * capacidade dele (global, professor 03/12). servidor é -1
-              * em toda tarefa enquanto não existe servidor ([7.1]). */
-             if (tarefa->servidor >= 0)
-                 servidor_consumir(s, tarefa->servidor);
-             tarefa->exec_restante--;
-             if (executando->quantum > 0 && tarefa->quantum_restante > 0)
-             {
-                 tarefa->quantum_restante--;
-             }
-             /* (a) Terminou esta execução: solta a CPU e conta mais uma. Na
-              * 10a vira CONCLUIDA (req. 4.4); antes disso volta a INATIVA e
-              * espera a próxima chegada do período. */
-             if (tarefa->exec_restante <= 0)
-             {
-                 soltar_cpu(executando, tarefa);
-                 tarefa->quantum_restante = 0;
-                 tarefa->ativacoes++;
-                 if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
-                 {
-                     tarefa->estado = EST_CONCLUIDA;
-                     tarefa->pendentes = 0; /* fez as 10: acabou */
-                 }
-                 else if (tarefa->pendentes > 0)
-                 {
-                     /* Já havia outra execução esperando: o prazo dela conta
-                      * da chegada DELA (periódica: um período depois da que
-                      * acabou de terminar). */
-                     int chegada = tcb_chegada_pendente(tarefa, 1); /* [6.5] */
-                     tarefa->pendentes--;
-                     ativar_tarefa(tarefa, chegada);
-                 }
-                 else
-                 {
-                     tarefa->estado = EST_INATIVA;
-                 }
-                 s->precisa_escalonar = 1; /* EVENTO: término, CPU livre */
-             }
-             /* (b) Quantum esgotado com trabalho por fazer: devolve a CPU e
-              * volta para a fila. quantum 0 no arquivo = sem limite, por
-              * isso o "quantum > 0". */
-             else if (executando->quantum > 0 && tarefa->quantum_restante <= 0)
-             {
-                 soltar_cpu(executando, tarefa);
-                 tarefa->estado = EST_PRONTA;
-                 s->precisa_escalonar = 1; /* EVENTO: fim de quantum */
-             }
-         }
+        TCB *tarefa = &executando->tarefas[i];
+        if (tarefa->estado == EST_EXECUTANDO)
+        {
+            /* [7.7] Aperiódica presa a um servidor: o tick sai também da
+             * capacidade dele (global, professor 03/12). servidor é -1
+             * em toda tarefa enquanto não existe servidor ([7.1]). */
+            if (tarefa->servidor >= 0)
+                servidor_consumir(s, tarefa->servidor);
+            tarefa->exec_restante--;
+            if (executando->quantum > 0 && tarefa->quantum_restante > 0)
+            {
+                tarefa->quantum_restante--;
+            }
+            /* (a) Terminou esta execução: solta a CPU e conta mais uma. Na
+             * 10a vira CONCLUIDA (req. 4.4); antes disso volta a INATIVA e
+             * espera a próxima chegada do período. */
+            if (tarefa->exec_restante <= 0)
+            {
+                soltar_cpu(executando, tarefa);
+                tarefa->quantum_restante = 0;
+                tarefa->ativacoes++;
+                if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
+                {
+                    tarefa->estado = EST_CONCLUIDA;
+                    tarefa->pendentes = 0; /* fez as 10: acabou */
+                }
+                else if (tarefa->pendentes > 0)
+                {
+                    /* Já havia outra execução esperando: o prazo dela conta
+                     * da chegada DELA (periódica: um período depois da que
+                     * acabou de terminar). */
+                    int chegada = tcb_chegada_pendente(tarefa, 1); /* [6.5] */
+                    tarefa->pendentes--;
+                    ativar_tarefa(tarefa, chegada);
+                }
+                else
+                {
+                    tarefa->estado = EST_INATIVA;
+                }
+                s->precisa_escalonar = 1; /* EVENTO: término, CPU livre */
+            }
+            /* (b) Quantum esgotado com trabalho por fazer: devolve a CPU e
+             * volta para a fila. quantum 0 no arquivo = sem limite, por
+             * isso o "quantum > 0". */
+            else if (executando->quantum > 0 && tarefa->quantum_restante <= 0)
+            {
+                soltar_cpu(executando, tarefa);
+                tarefa->estado = EST_PRONTA;
+                s->precisa_escalonar = 1; /* EVENTO: fim de quantum */
+            }
+        }
     }
 }
 
@@ -768,9 +867,9 @@ int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
      * tarefa, na ordem do arquivo, só entra se o conjunto aceito até ali
      * continuar escalonável; a reprovada fica de fora com aviso. */
     escalonabilidade_testar_carga(&s->atual, d);
-    ativar(s);    /* ativações que já valem no tick 0 */
-    escalonar(s); /* primeira atribuição de CPUs: no tick 0 sempre escalona */
-    s->precisa_escalonar = 0;  /* os eventos do tick 0 já foram atendidos */
+    ativar(s);                /* ativações que já valem no tick 0 */
+    escalonar(s);             /* primeira atribuição de CPUs: no tick 0 sempre escalona */
+    s->precisa_escalonar = 0; /* os eventos do tick 0 já foram atendidos */
     s->terminada = todas_concluidas(&s->atual);
     if (!snapshot(s)) /* historico[0] = tick 0 (requisito 1.5.2) */
     {
@@ -787,10 +886,10 @@ int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
  * timer de um computador, o tempo anda e "interrompe" o núcleo. */
 static void tratar_tick(Simulacao *s)
 {
-    s->atual.tick++;      /* o tempo anda...                             */
-    executar(s);         /* contabiliza o intervalo que acabou          */
-    verificar_prazos(s);  /* marca quem estourou o prazo                 */
-    ativar(s);            /* chegadas deste tick                         */
+    s->atual.tick++;             /* o tempo anda...                             */
+    executar(s);                 /* contabiliza o intervalo que acabou          */
+    verificar_prazos(s);         /* marca quem estourou o prazo                 */
+    ativar(s);                   /* chegadas deste tick                         */
     servidores_recarregar(s);    /* [7.3-7.6] capacidade por tipo        */
     servidores_pegar_da_fila(s); /* [7.2] servidor livre pega da fila     */
 
@@ -802,7 +901,7 @@ static void tratar_tick(Simulacao *s)
     if (s->precisa_escalonar || escalonador_muda_com_a_execucao(s->esc))
     {
         escalonar(s);
-        s->precisa_escalonar = 0;  /* evento atendido */
+        s->precisa_escalonar = 0; /* evento atendido */
     }
     else
         contar_cpus_desligadas(&s->atual);
@@ -1095,7 +1194,6 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
         else
             tarefa->estado = novo_estado;
         return 1;
-
     }
 
     /* ---- campos numéricos: exec_restante, duracao, periodo e prazo ---- */
@@ -1166,9 +1264,9 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
          * 1.2 e 1.3), e a execução em andamento ficaria sem regra de chegada
          * (req. 3.1: recusa justificada). INT_MIN fica de fora: não tem
          * |valor| num int. */
-        TipoTarefa novo_tipo = numero > 0 ? TIPO_PERIODICA
-                             : numero == 0 ? TIPO_APERIODICA
-                             : TIPO_ESPORADICA;
+        TipoTarefa novo_tipo = numero > 0    ? TIPO_PERIODICA
+                               : numero == 0 ? TIPO_APERIODICA
+                                             : TIPO_ESPORADICA;
         if (novo_tipo != tarefa->tipo || numero == INT_MIN)
         {
             snprintf(motivo, motivo_tam,
@@ -1257,7 +1355,7 @@ int sim_editar_tarefa(Simulacao *s, const char *id_tarefa, const char *campo,
      * impedida de ser escalonada: motivo".
      * TODO [9.6]: campo "capacidade" para servidor PS/DS/SS (BS não tem). */
     if (!aplicar_edicao(s, id_tarefa, campo, valor, motivo, motivo_tam))
-        return 0;   /* recusada: nada mudou, nada a atualizar */
+        return 0; /* recusada: nada mudou, nada a atualizar */
 
     s->precisa_escalonar = 1; /* EVENTO: vale a partir do próximo tick */
 
@@ -1433,7 +1531,8 @@ int sim_trocar_algoritmo(Simulacao *s, const char *nome,
         char lista[128];
         listar_algoritmos(lista, sizeof lista);
         snprintf(motivo, motivo_tam, "O algoritmo '%s' nao existe (disponiveis: %s). "
-                 "Adicione-o em \"novo algoritmo\".", nome, lista);
+                                     "Adicione-o em \"novo algoritmo\".",
+                 nome, lista);
         return 0;
     }
 

@@ -29,6 +29,9 @@ LDFLAGS =
 #          sistema operacional, presente em qualquer Windows -- nao e uma
 #          biblioteca a instalar. No Linux/Mac os sockets ja fazem parte da
 #          libc e nao precisam de nada.
+#          A matematica (pow e log, teste de escalonabilidade no kernel.c)
+#          fica na libm: no Linux/Mac precisa de -lm; no MinGW ela ja vem
+#          junto com a libc.
 #
 #   SHELL  As receitas do Windows (mkdir, if exist, rmdir /S /Q, del) sao
 #          comandos do cmd.exe. Sem esta linha, o make usa o sh.exe se achar
@@ -42,7 +45,7 @@ ifeq ($(OS),Windows_NT)
     LDLIBS = -lws2_32
 else
     EXE    =
-    LDLIBS =
+    LDLIBS = -lm
 endif
 
 TARGET = simulador$(EXE)

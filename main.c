@@ -615,8 +615,12 @@ static void teste_prazos(void)
 
     /* Prazo 4, duracao 5: quando o relogio chega a 4 ela ainda esta ativa,
      * entao perdeu. A marca aparece NO tick 4, o momento exato (req. 2.2),
-     * e nao no 5. Com "tick > prazo" esse caso nunca seria detectado. */
-    iniciar_de_texto(&s, "RM;0;1\n1;;0;5;20;4");
+     * e nao no 5. Com "tick > prazo" esse caso nunca seria detectado.
+     * FILA, e nao RM: C 5 com prazo 4 tem densidade 1,25 e o teste de
+     * escalonabilidade recusaria a tarefa (req. B 3). A FILA (criada em
+     * teste_escalonador) nao tem teste, entao aceita; aqui so importa a
+     * marca de prazo perdido. */
+    iniciar_de_texto(&s, "FILA;0;1\n1;;0;5;20;4");
     for (i = 0; i < 3; i++)
         sim_avancar(&s);
     assert(s.atual.tick == 3 && s.atual.tarefas[0].perdeu_prazo == 0);
@@ -677,8 +681,9 @@ static void teste_prazos(void)
      * esta em andamento (1, se ativa) ou esta na fila (pendentes). Por isso
      * a conta fecha em TODO tick; se uma chegada fosse descartada, o lado
      * direito ficaria menor. Tarefa CONCLUIDA fica de fora: depois das 10
-     * execucoes as chegadas deixam de contar. */
-    iniciar_de_texto(&s, "RM;0;1\n1;;0;2;4;4\n2;;0;2;5;5\n3;;0;3;10;10");
+     * execucoes as chegadas deixam de contar. FILA pelo mesmo motivo do
+     * prazo 4 acima: com RM a T2 seria recusada (0,9 > 0,828). */
+    iniciar_de_texto(&s, "FILA;0;1\n1;;0;2;4;4\n2;;0;2;5;5\n3;;0;3;10;10");
     do {
         for (i = 0; i < s.atual.ntarefas; i++) {
             const TCB *x = &s.atual.tarefas[i];
@@ -1248,12 +1253,124 @@ static void teste_servidores(void)
     printf("autoteste: servidores ... pendente\n");
 }
 
-/* TODO [8][10.2]: escalonabilidade. RM n(2^(1/n)-1) e EDF 1, os dois
- * vezes ncpus (prof 26/11); servidores na conta; texto "tarefa X impedida
- * de ser escalonada: ..." com U, limite e algoritmo. */
+/* Quantos avisos de 'd' contem 'trecho'. O parser tambem avisa (ex.
+ * esporadica sem servidor), entao contar todos nao serviria. */
+static int avisos_com(const Diagnostico *d, const char *trecho)
+{
+    int i, n = 0;
+    for (i = 0; i < d->n_avisos; i++)
+        n += strstr(d->avisos[i], trecho) != NULL;
+    return n;
+}
+
+/* Carrega 'texto' e inicia, com os avisos em 'd'. Se servidor >= 0, a
+ * tarefa nessa posicao vira servidor do tipo 'tipo' ANTES do teste: o
+ * parser ainda nao reconhece BSxx/PSxx/DSxx/SSxx (TODO [7.1]). */
+static void iniciar_testando(Simulacao *s, Diagnostico *d, const char *texto,
+                             int servidor, TipoServidor tipo)
+{
+    Estado e;
+
+    memset(d, 0, sizeof *d);
+    memset(s, 0, sizeof *s);
+    assert(config_carregar_texto(texto, &e, d) == 1);
+    if (servidor >= 0) {
+        e.tarefas[servidor].tipo = TIPO_SERVIDOR;
+        e.tarefas[servidor].tipo_servidor = tipo;
+    }
+    assert(sim_iniciar(s, &e, d) == 1);
+    estado_liberar(&e);
+}
+
+/* Teste de escalonabilidade na carga [8], req. B 3: RM n(2^(1/n)-1) e EDF 1,
+ * os dois vezes ncpus (prof 26/11); a reprovada vira RECUSADA com o aviso
+ * "tarefa X impedida de ser escalonada: ..." (prof 19/11) e o resto carrega. */
 static void teste_escalonabilidade(void)
 {
-    printf("autoteste: escalonabilidade ... pendente\n");
+    static Simulacao s;
+    static Diagnostico d;
+    const TCB *t;
+
+    /* RM, 1 CPU, 2 tarefas: limite 2(2^(1/2)-1) = 0,828. 0,4 + 0,4 = 0,8
+     * passa; 0,4 + 0,5 = 0,9 recusa a SEGUNDA (ordem do arquivo). */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;4;10\n2;;0;4;10", -1, SERV_NENHUM);
+    assert(avisos_com(&d, "impedida") == 0);
+    sim_liberar(&s);
+
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;4;10\n2;;0;5;10", -1, SERV_NENHUM);
+    t = s.atual.tarefas;
+    assert(t[0].estado != EST_RECUSADA && t[1].estado == EST_RECUSADA);
+    assert(t[1].proxima_ativacao == SEM_CHEGADA);
+    assert(avisos_com(&d, "tarefa 2 impedida de ser escalonada: U = 0.900 > limite 0.828 "
+                          "(RM, 2 tarefa(s), 1 CPU(s))") == 1);
+    /* A recusada nunca chega e nao segura o fim: a simulacao termina com
+     * as 10 execucoes da outra. */
+    sim_executar_tudo(&s);
+    t = s.atual.tarefas;
+    assert(s.terminada && t[0].ativacoes == MAX_ATIVACOES && t[1].ativacoes == 0);
+    assert(t[1].estado == EST_RECUSADA);
+    sim_liberar(&s);
+
+    /* EDF, 2 CPUs: limite 1 x 2 = 2 (prof 26/11). 0,75 x 2 = 1,5 passa; a
+     * 3a leva a 2,25 e e recusada. */
+    iniciar_testando(&s, &d, "EDF;0;2\n1;;0;3;4\n2;;0;3;4\n3;;0;3;4", -1, SERV_NENHUM);
+    t = s.atual.tarefas;
+    assert(t[1].estado != EST_RECUSADA && t[2].estado == EST_RECUSADA);
+    assert(avisos_com(&d, "limite 2.000 (EDF, 3 tarefa(s), 2 CPU(s))") == 1);
+    sim_liberar(&s);
+
+    /* U exatamente no limite passa (1/3 x 3 = 1 em double tem folga). */
+    iniciar_testando(&s, &d, "EDF;0;1\n1;;0;1;3\n2;;0;1;3\n3;;0;1;3", -1, SERV_NENHUM);
+    assert(avisos_com(&d, "impedida") == 0);
+    sim_liberar(&s);
+
+    /* Prazo < periodo usa a densidade C/D [8.2]: 3/4 + 3/10 = 1,05 > 1.
+     * Com C/P seria 0,6 e passaria. */
+    iniciar_testando(&s, &d, "EDF;0;1\n1;;0;3;10;4\n2;;0;3;10", -1, SERV_NENHUM);
+    assert(s.atual.tarefas[1].estado == EST_RECUSADA);
+    sim_liberar(&s);
+
+    /* Esporadica sem servidor conta C/|P| [8.4]: 0,6 + 0,2 = 0,8 passa;
+     * 0,6 + 0,4 = 1,0 > 0,828 recusa. */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\ne1;;0;1;-5;;0", -1, SERV_NENHUM);
+    assert(avisos_com(&d, "impedida") == 0);
+    sim_liberar(&s);
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\ne1;;0;2;-5;;0", -1, SERV_NENHUM);
+    assert(s.atual.tarefas[1].estado == EST_RECUSADA);
+    sim_liberar(&s);
+
+    /* Com servidor, a esporadica ja esta no Cs/Ps dele e fica fora: PS 1/5
+     * + 0,6 = 0,8 passa (contando a e1 de novo seriam 1,2). */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\nS;;0;1;5\ne1;;0;2;-5;;0", 1, SERV_PS);
+    assert(avisos_com(&d, "impedida") == 0);
+    sim_liberar(&s);
+    /* PS 3/5 conta: 0,6 + 0,6 recusa o servidor. */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\nS;;0;3;5", 1, SERV_PS);
+    assert(s.atual.tarefas[1].estado == EST_RECUSADA);
+    sim_liberar(&s);
+    /* BS nao tem capacidade nem periodo (cap. 2.8.1): nao entra na conta. */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\nS;;0;3;5", 1, SERV_BS);
+    assert(avisos_com(&d, "impedida") == 0);
+    sim_liberar(&s);
+    /* DS no RM, equacao [19]: com U_DS = 0,2 as outras cabem em
+     * ln(2,2/1,4) = 0,452; 0,6 nao cabe e o DS e recusado. No EDF o DS e
+     * so mais uma periodica: 0,8 <= 1 passa. */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\nS;;0;1;5", 1, SERV_DS);
+    assert(s.atual.tarefas[1].estado == EST_RECUSADA);
+    assert(avisos_com(&d, "limite 0.452 (RM com DS de U = 0.200, equacao [19]") == 1);
+    sim_liberar(&s);
+    iniciar_testando(&s, &d, "EDF;0;1\n1;;0;3;5\nS;;0;1;5", 1, SERV_DS);
+    assert(avisos_com(&d, "impedida") == 0);
+    sim_liberar(&s);
+
+    /* Algoritmo criado pelo usuario (FILA, de teste_escalonador): sem teste
+     * conhecido, aceita tudo com UM aviso, mesmo com U = 1,25. */
+    iniciar_testando(&s, &d, "FILA;0;1\n1;;0;5;4\n2;;0;1;8", -1, SERV_NENHUM);
+    assert(s.atual.tarefas[0].estado != EST_RECUSADA);
+    assert(avisos_com(&d, "impedida") == 0 && avisos_com(&d, "sem teste") == 1);
+    sim_liberar(&s);
+
+    printf("autoteste: escalonabilidade ... ok\n");
 }
 
 static void autoteste(void)
