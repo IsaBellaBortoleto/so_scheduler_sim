@@ -309,6 +309,12 @@
         color: var(--cor-aviso);
       }
 
+      /* Teste de escalonabilidade com U acima do limite (só depois de
+       * trocar algoritmo ou CPUs): mesma cor dos avisos. */
+      #escalonabilidade.acima-do-limite {
+        color: var(--cor-aviso);
+      }
+
       /* Gantt e painel lateral lado a lado. */
       #area-principal {
         display: flex;
@@ -755,10 +761,10 @@
           <!-- Fila de aperiodicas (fila_aperiodicas no JSON): so aparece se
                o arquivo tem aperiodica ou esporadica (atualizarTabelaTarefas). -->
           <p id="fila-aperiodicas" hidden></p>
-          <!-- TODO [8.7]: resultado do teste de escalonabilidade (algoritmo,
-               U, limite, tarefas recusadas), lido de "escalonabilidade" no
-               JSON (TODO [9.4] em estado_json.c). Vazio ate la. -->
-          <section id="escalonabilidade" hidden></section>
+          <!-- [8.7] Resultado do teste de escalonabilidade (req. B 3): U,
+               limite e tarefas recusadas, lidos de "escalonabilidade" no
+               JSON (atualizarTabelaTarefas). Escondido sem arquivo. -->
+          <p id="escalonabilidade" hidden></p>
           <table id="tabela-tarefas">
             <thead>
               <tr>
@@ -1568,6 +1574,35 @@
           fila.hidden = !estado.tarefas.some((t) => t.tipo !== "PERIODICA");
           fila.textContent = "fila de aperiódicas: " +
             (estado.fila_aperiodicas.length ? estado.fila_aperiodicas.join(", ") : "vazia");
+
+          /* [8.7] Teste de escalonabilidade (req. B 3; req. 5: mensagem
+           * clara). U e limite vêm prontos do C, da MESMA conta que aceitou
+           * ou recusou as tarefas (sim_escalonabilidade, kernel.c); aqui só
+           * se escreve. Vírgula decimal, como no resto do texto em português. */
+          const esc = estado.escalonabilidade;
+          const painelEsc = $("#escalonabilidade");
+          const num = (x) => x.toFixed(3).replace(".", ",");
+          const acima = esc.testado && esc.u > esc.limite;
+          let texto;
+          if (!esc.testado) {
+            texto = estado.algoritmo + " não tem teste de escalonabilidade " +
+                    "conhecido: as tarefas foram aceitas sem teste (U = " + num(esc.u) + ").";
+          } else {
+            texto = "escalonabilidade (" + estado.algoritmo + ", " + estado.ncpus +
+                    (estado.ncpus === 1 ? " CPU" : " CPUs") + "): U = " + num(esc.u) +
+                    (acima ? " > " : " ≤ ") + "limite " + num(esc.limite);
+            /* Só acontece depois de trocar algoritmo ou CPUs, que não testam
+             * de novo (kernel.c): avisa que prazos podem ser perdidos. */
+            if (acima)
+              texto += ". Acima do limite: a troca de algoritmo ou de CPUs não " +
+                       "refaz o teste, e prazos podem ser perdidos.";
+          }
+          texto += esc.recusadas.length
+            ? " Recusadas: " + esc.recusadas.join(", ") + "."
+            : " Nenhuma tarefa recusada.";
+          painelEsc.textContent = texto;
+          painelEsc.classList.toggle("acima-do-limite", acima);
+          painelEsc.hidden = !estado.carregado;
         }
 
         /* --------------------------------- gantt --------------------------------- */
