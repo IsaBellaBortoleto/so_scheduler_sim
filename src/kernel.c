@@ -300,7 +300,8 @@ static int existe_servidor(const Estado *e)
  * O enunciado escreve "teste de escalabilidade"; é o do cap. 2.3.3/2.4.
  * Fica aqui, e não num arquivo próprio, porque a entrega no Moodle tem
  * limite de 20 arquivos. Roda ANTES de a tarefa ser aceita: na carga
- * (sim_iniciar) e, no C4, na edição (sim_editar_tarefa).
+ * (sim_iniciar) e na edição de duração, período e prazo (sim_editar_tarefa,
+ * quando a carga da tarefa aumenta).
  *
  * SÓ POR UTILIZAÇÃO, sem análise de tempo de resposta: o professor (26/11)
  * falou em "teto do uso do processador" do algoritmo, multiplicado pelo nº
@@ -384,13 +385,16 @@ static double limite_utilizacao(const Estado *e, int n)
     return n * (pow(2.0, 1.0 / n) - 1.0) * e->ncpus;
 }
 
-/* O conjunto 0..i (sem as RECUSADAS) é escalonável? 1 = sim; 0 = não, com
- * o motivo em nome da tarefa i. Só para algoritmo com teste (RM/EDF). */
-static int escalonabilidade_admitir(const Estado *e, int i, char *motivo, int tam)
+/* O conjunto 0..ate (sem as RECUSADAS) é escalonável? 1 = sim; 0 = não, com
+ * o motivo em nome de 'quem', a tarefa sendo testada. Na carga, ate = quem
+ * (as anteriores já aceitas, mais ela); na edição, ate = a última (todas),
+ * e quem = a editada. Só para algoritmo com teste (RM/EDF). */
+static int escalonabilidade_admitir(const Estado *e, int ate, int quem,
+                                    char *motivo, int tam)
 {
     int n;
     double u_ds;
-    double u = utilizacao(e, i, &n, &u_ds);
+    double u = utilizacao(e, ate, &n, &u_ds);
     double lim = limite_utilizacao(e, n);
     int ds_rm = u_ds > 0 && str_igual_ci(e->algoritmo, "RM");
 
@@ -404,12 +408,12 @@ static int escalonabilidade_admitir(const Estado *e, int i, char *motivo, int ta
         snprintf(motivo, tam,
                  "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
                  "(RM com DS de U = %.3f, equacao [19], %d CPU(s))",
-                 e->tarefas[i].id, u, lim, u_ds, e->ncpus);
+                 e->tarefas[quem].id, u, lim, u_ds, e->ncpus);
     else
         snprintf(motivo, tam,
                  "tarefa %s impedida de ser escalonada: U = %.3f > limite %.3f "
                  "(%s, %d tarefa(s), %d CPU(s))",
-                 e->tarefas[i].id, u, lim, e->algoritmo, n, e->ncpus);
+                 e->tarefas[quem].id, u, lim, e->algoritmo, n, e->ncpus);
     return 0;
 }
 
@@ -434,13 +438,38 @@ static void escalonabilidade_testar_carga(Estado *e, Diagnostico *d)
     for (int i = 0; i < e->ntarefas; i++)
     {
         TCB *t = &e->tarefas[i];
-        if (escalonabilidade_admitir(e, i, motivo, sizeof motivo))
+        if (escalonabilidade_admitir(e, i, i, motivo, sizeof motivo))
             continue;
         t->estado = EST_RECUSADA;
         t->proxima_ativacao = SEM_CHEGADA;
         if (d)
             diag_aviso(d, "%s", motivo);
     }
+}
+
+/* [8.6] Na edição (req. B 3, "tarefas criadas durante a execução", e req.
+ * 3.4: recusa com motivo). A tarefa 'i' de 'e' já está com o valor novo e
+ * 'antes' é como ela era; 1 = a edição pode ficar.
+ * Testa o conjunto INTEIRO (as aceitas antes e depois dela), em nome da
+ * editada. Só testa se a carga dela AUMENTOU: diminuir a duração ou aumentar
+ * o período nunca piora, e precisa passar sempre -- senão, num conjunto que
+ * já está acima do limite (ex. depois de trocar FIFO por RM, que não testa
+ * de novo), o usuário não conseguiria nem corrigir o excesso. Algoritmo sem
+ * teste conhecido aceita, como na carga. */
+static int escalonabilidade_edicao(const Estado *e, int i, const TCB *antes,
+                                   const char *campo, char *motivo, int tam)
+{
+    int tem_servidor = existe_servidor(e);
+    char base[MAX_DIAG_TXT];
+
+    if (limite_utilizacao(e, 0) < 0)
+        return 1;
+    if (carga(&e->tarefas[i], tem_servidor) <= carga(antes, tem_servidor))
+        return 1;
+    if (escalonabilidade_admitir(e, e->ntarefas - 1, i, base, sizeof base))
+        return 1;
+    snprintf(motivo, tam, "%s. A edicao de %s nao foi aplicada.", base, campo);
+    return 0;
 }
 
 /* ------------------- Projeto B: servidores (esqueleto [7]) ---------------- */
@@ -1338,13 +1367,27 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
 int sim_editar_tarefa(Simulacao *s, const char *id_tarefa, const char *campo,
                       const char *valor, char *motivo, int motivo_tam)
 {
-    /* TODO [8.6]: duracao/periodo/prazo (e capacidade/período de servidor)
-     * passam pelo teste de escalonabilidade ANTES de valer
-     * (escalonabilidade_admitir); reprovada = recusa com "tarefa X
-     * impedida de ser escalonada: motivo".
-     * TODO [9.6]: campo "capacidade" para servidor PS/DS/SS (BS não tem). */
+    /* TODO [9.6]: campo "capacidade" para servidor PS/DS/SS (BS não tem). */
+    int i = sim_indice_por_id(&s->atual, id_tarefa);
+    TCB antes;
+
+    if (i < 0) /* aplicar_edicao monta o motivo ("id nao esta no registro") */
+        return aplicar_edicao(s, id_tarefa, campo, valor, motivo, motivo_tam);
+    /* Cópia por '=' basta para desfazer: a edição só muda campos simples
+     * deste TCB e nunca realoca 'instantes' (o ponteiro é o mesmo). */
+    antes = s->atual.tarefas[i];
     if (!aplicar_edicao(s, id_tarefa, campo, valor, motivo, motivo_tam))
         return 0; /* recusada: nada mudou, nada a atualizar */
+
+    /* [8.6] Teste de escalonabilidade (req. B 3): aplica, testa e, se
+     * reprovar, volta a tarefa como estava. Aplicar antes de testar deixa
+     * a conta usar exatamente as regras da edição (ex. o prazo que
+     * acompanha o período). A edição de estado nunca aumenta a carga. */
+    if (!escalonabilidade_edicao(&s->atual, i, &antes, campo, motivo, motivo_tam))
+    {
+        s->atual.tarefas[i] = antes;
+        return 0;
+    }
 
     s->precisa_escalonar = 1; /* EVENTO: vale a partir do próximo tick */
 

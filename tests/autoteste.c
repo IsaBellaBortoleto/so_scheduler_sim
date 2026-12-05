@@ -1396,6 +1396,54 @@ static void teste_escalonabilidade(void)
     assert(avisos_com(&d, "impedida") == 0 && avisos_com(&d, "sem teste") == 1);
     sim_liberar(&s);
 
+    /* NA EDICAO [8.6]: o conjunto inteiro e testado em nome da editada; a
+     * recusa deixa a tarefa exatamente como estava (req. 3.4). RM, 1 CPU,
+     * 0,4 + 0,4 = 0,8 <= 0,828. */
+    {
+        char m[256];
+        int prox, dl;
+
+        iniciar_testando(&s, &d, "RM;0;1\n1;;0;4;10\n2;;0;4;10", -1, SERV_NENHUM);
+        t = s.atual.tarefas;
+
+        /* Duracao 4 -> 5 na 2: 0,4 + 0,5 = 0,9 > 0,828, recusa. */
+        assert(!sim_editar_tarefa(&s, "2", "duracao", "5", m, sizeof m));
+        assert(strstr(m, "tarefa 2 impedida de ser escalonada: U = 0.900 > limite 0.828") != NULL);
+        assert(strstr(m, "edicao de duracao nao foi aplicada") != NULL);
+        assert(t[1].duracao == 4);
+        /* Diminuir sempre passa: 0,4 + 0,3 = 0,7. */
+        assert(sim_editar_tarefa(&s, "2", "duracao", "3", m, sizeof m));
+        assert(t[1].duracao == 3);
+
+        /* Periodo 10 -> 7 na 1: 4/7 + 0,3 = 0,871 > 0,828. A edicao do
+         * periodo mexe tambem no prazo e na proxima chegada: tudo volta. */
+        prox = t[0].proxima_ativacao;
+        assert(!sim_editar_tarefa(&s, "1", "periodo", "7", m, sizeof m));
+        assert(t[0].periodo == 10 && t[0].prazo == 10 && t[0].proxima_ativacao == prox);
+
+        /* Prazo 10 -> 6 na 1: densidade 4/6 + 0,3 = 0,967 recusa, e o
+         * deadline absoluto fica o mesmo; prazo 9 (0,744) passa. */
+        dl = t[0].deadline_abs;
+        assert(!sim_editar_tarefa(&s, "1", "prazo", "6", m, sizeof m));
+        assert(t[0].prazo == 10 && t[0].deadline_abs == dl);
+        assert(sim_editar_tarefa(&s, "1", "prazo", "9", m, sizeof m));
+        sim_liberar(&s);
+
+        /* Algoritmo sem teste aceita tudo; trocar para RM nao testa de novo
+         * (U = 1,4 fica acima de 0,828), mas dai em diante so passa edicao
+         * que nao aumenta a carga -- diminuir tem que passar, para o usuario
+         * conseguir corrigir o excesso. */
+        iniciar_testando(&s, &d, "FILA;0;1\n1;;0;5;10\n2;;0;5;10", -1, SERV_NENHUM);
+        t = s.atual.tarefas;
+        assert(sim_editar_tarefa(&s, "2", "duracao", "9", m, sizeof m));
+        assert(sim_trocar_algoritmo(&s, "RM", m, sizeof m));
+        t = s.atual.tarefas;
+        assert(sim_editar_tarefa(&s, "1", "duracao", "4", m, sizeof m));
+        assert(!sim_editar_tarefa(&s, "1", "duracao", "6", m, sizeof m));
+        assert(t[0].duracao == 4);
+        sim_liberar(&s);
+    }
+
     printf("autoteste: escalonabilidade ... ok\n");
 }
 
