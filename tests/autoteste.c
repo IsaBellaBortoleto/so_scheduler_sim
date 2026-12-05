@@ -34,6 +34,36 @@
 #error "o autoteste precisa dos assert: compile sem -DNDEBUG"
 #endif
 
+/* FILA: algoritmo criado pelo usuario (req. 4.2), FIFO nao preemptivo, sem
+ * teste de escalonabilidade conhecido. Varias baterias precisam dele: as que
+ * sobrecarregam de proposito (RM e EDF recusariam a tarefa, req. B 3) e a
+ * que confere a lista de algoritmos no JSON.
+ * INDEPENDENTE DA ORDEM (principios FIRST, Engenharia de Software Moderna,
+ * cap. 8): cada bateria que usa a FILA chama esta funcao, em vez de contar
+ * com outra bateria ter rodado antes. A tabela de escalonadores e global e
+ * nao tem "desregistrar", entao a FILA entra na 1a chamada e e reaproveitada
+ * nas outras; nao vale criar um reset no codigo da entrega so para o teste.
+ * O texto usa tudo o que o formato tolera (comentario, linha em branco,
+ * minusculas, espacos, ';' no fim e \r\n do Windows): a 1a chamada, venha de
+ * qual bateria vier, confere que esse texto e aceito. */
+static const Escalonador *garantir_fila(void)
+{
+    const Escalonador *fila = escalonador_buscar("FILA");
+    char motivo[160];
+    int ok;
+
+    if (fila != NULL)
+        return fila;
+    /* Fora do assert: ver o #error do NDEBUG no topo. */
+    ok = escalonador_carregar_texto("# fila simples\r\n\r\n"
+                                    "fila ; First In First Out ; NAO ;\r\n"
+                                    "Ativacao;Menor;\r\n", motivo, sizeof motivo);
+    assert(ok);
+    fila = escalonador_buscar("FILA");
+    assert(fila != NULL);
+    return fila;
+}
+
 /* Interface plugavel do escalonador (escalonador.h). */
 static void teste_escalonador(void)
 {
@@ -60,7 +90,7 @@ static void teste_escalonador(void)
         char motivo[160];
         TCB t[2];
         Estado e;
-        int ind[2], ok, antes = escalonador_qtde();
+        int ind[2], antes = escalonador_qtde();
 
         memset(t, 0, sizeof t);
         memset(&e, 0, sizeof e);
@@ -92,15 +122,11 @@ static void teste_escalonador(void)
         assert(!escalonador_carregar_texto("NOME_COM_MAIS_DE_15;x;sim\nperiodo;menor", motivo, sizeof motivo));
         assert(escalonador_qtde() == antes);
 
-        /* Definicao aceita, com tudo o que o formato tolera: comentario,
-         * linha em branco, minusculas, espacos, ';' no fim e \r\n do Windows.
-         * A chamada fica fora do assert (ver o #error do NDEBUG no topo). */
-        ok = escalonador_carregar_texto("# fila simples\r\n\r\n"
-                                        "fila ; First In First Out ; NAO ;\r\n"
-                                        "Ativacao;Menor;\r\n", motivo, sizeof motivo);
-        assert(ok);
-        fila = escalonador_buscar("FILA");
-        assert(fila != NULL && strcmp(fila->nome, "FILA") == 0);
+        /* Definicao aceita, com tudo o que o formato tolera (o texto esta em
+         * garantir_fila). O nome fica em maiusculas, e a flag e o criterio
+         * sao os do texto. */
+        fila = garantir_fila();
+        assert(strcmp(fila->nome, "FILA") == 0);
         assert(fila->preemptivo == 0 && fila->n_criterios == 1);
 
         /* O criterio vale: quem foi ativada antes vem na frente. */
@@ -597,6 +623,8 @@ static void teste_prazos(void)
     Simulacao s;
     int i, c, prontas, livres;
 
+    garantir_fila(); /* usada nos dois casos que sobrecarregam (abaixo) */
+
     /* Prazo 4, duracao 4: termina exatamente no prazo. NAO perdeu. */
     iniciar_de_texto(&s, "RM;0;1\n1;;0;4;20;4");
     for (i = 0; i < 6; i++) {
@@ -609,9 +637,9 @@ static void teste_prazos(void)
      * entao perdeu. A marca aparece NO tick 4, o momento exato (req. 2.2),
      * e nao no 5. Com "tick > prazo" esse caso nunca seria detectado.
      * FILA, e nao RM: C 5 com prazo 4 tem densidade 1,25 e o teste de
-     * escalonabilidade recusaria a tarefa (req. B 3). A FILA (criada em
-     * teste_escalonador) nao tem teste, entao aceita; aqui so importa a
-     * marca de prazo perdido. */
+     * escalonabilidade recusaria a tarefa (req. B 3). A FILA (garantir_fila)
+     * nao tem teste, entao aceita; aqui so importa a marca de prazo
+     * perdido. */
     iniciar_de_texto(&s, "FILA;0;1\n1;;0;5;20;4");
     for (i = 0; i < 3; i++)
         sim_avancar(&s);
@@ -1040,6 +1068,10 @@ static void teste_estado_json(void)
     char pequeno[64];
     Simulacao s;
 
+    /* A lista "algoritmos" abaixo e a tabela inteira: com a FILA garantida
+     * aqui, ela nao depende de qual bateria rodou antes. */
+    garantir_fila();
+
     /* Antes de carregar um arquivo: Estado valido, com as listas vazias. */
     memset(&s, 0, sizeof s);
     assert(estado_json_com_avisos(&s, NULL, buf, sizeof buf) == (int)strlen(buf));
@@ -1048,8 +1080,8 @@ static void teste_estado_json(void)
                        "\"ultimo_evento\":\"\",\"cpus\":[],\"tarefas\":[],"
                        "\"fila_aperiodicas\":[],"
                        "\"algoritmos\":[\"RM\",\"EDF\",\"FILA\"]}") == 0);
-    /* "FILA" e o algoritmo que teste_escalonador registrou: ele aparece na
-     * lista sem ninguem mexer no estado_json.c. E o req. 4.2 funcionando. */
+    /* "FILA" e um algoritmo criado pelo usuario (garantir_fila): ele aparece
+     * na lista sem ninguem mexer no estado_json.c. E o req. 4.2 funcionando. */
 
     /* Depois de carregar: cabecalho, cor no formato do CSS, e o texto de
      * 'eventos' (que vem do arquivo) com as aspas escapadas. */
@@ -1283,6 +1315,8 @@ static void teste_escalonabilidade(void)
     static Diagnostico d;
     const TCB *t;
 
+    garantir_fila(); /* algoritmo sem teste, no fim desta bateria */
+
     /* RM, 1 CPU, 2 tarefas: limite 2(2^(1/2)-1) = 0,828. 0,4 + 0,4 = 0,8
      * passa; 0,4 + 0,5 = 0,9 recusa a SEGUNDA (ordem do arquivo). */
     iniciar_testando(&s, &d, "RM;0;1\n1;;0;4;10\n2;;0;4;10", -1, SERV_NENHUM);
@@ -1355,7 +1389,7 @@ static void teste_escalonabilidade(void)
     assert(avisos_com(&d, "impedida") == 0);
     sim_liberar(&s);
 
-    /* Algoritmo criado pelo usuario (FILA, de teste_escalonador): sem teste
+    /* Algoritmo criado pelo usuario (FILA, garantir_fila): sem teste
      * conhecido, aceita tudo com UM aviso, mesmo com U = 1,25. */
     iniciar_testando(&s, &d, "FILA;0;1\n1;;0;5;4\n2;;0;1;8", -1, SERV_NENHUM);
     assert(s.atual.tarefas[0].estado != EST_RECUSADA);
