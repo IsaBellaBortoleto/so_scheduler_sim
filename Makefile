@@ -38,14 +38,20 @@ LDFLAGS =
 #          um no PATH (o do Git, por exemplo), e ai o "mkdir build" falha com
 #          "CreateProcess ... failed": o sh nao conhece os comandos do cmd.
 #          Aconteceu no notebook da apresentacao; aqui fica fixo no cmd.exe.
+#
+#   rodar  Executa um programa de build/ (alvos de teste). O cmd.exe nao
+#          aceita `/` no nome do comando ("build/autoteste.exe" falha), entao
+#          no Windows as barras viram `\`.
 # ---------------------------------------------------------------------------
 ifeq ($(OS),Windows_NT)
     SHELL  = cmd.exe
     EXE    = .exe
     LDLIBS = -lws2_32
+    rodar  = $(subst /,\,$(1))
 else
     EXE    =
     LDLIBS = -lm
+    rodar  = $(1)
 endif
 
 TARGET = simulador$(EXE)
@@ -65,7 +71,7 @@ OBJ = $(addprefix $(BUILD_DIR)/,$(notdir $(SRC:.c=.o)))
 
 # Com os nomes achatados, o make nao sabe mais de que pasta veio cada .o:
 # vpath diz onde procurar os .c correspondentes.
-vpath %.c . src
+vpath %.c . src tests
 
 # ---------------------------------------------------------------------------
 # Interface web embutida no executavel
@@ -90,7 +96,7 @@ WEB_ARQUIVOS = $(wildcard web/*)
 FERRAMENTA   = $(BUILD_DIR)/gerar_recursos$(EXE)
 RECURSOS_H   = $(BUILD_DIR)/recursos_web.h
 
-.PHONY: all release clean
+.PHONY: all release clean teste regressao
 
 all: $(TARGET)
 
@@ -127,6 +133,38 @@ $(BUILD_DIR)/servidor.o: $(RECURSOS_H)
 $(BUILD_DIR):
 	-mkdir $(BUILD_DIR)
 
+# ---------------------------------------------------------------------------
+# Testes: ficam em tests/, FORA da entrega (nao vao para o Moodle).
+#
+#   make teste   autoteste, baterias de unidade e de integracao
+#                (tests/autoteste.c; para no primeiro assert que falhar)
+#
+# Os executaveis de teste ligam os MESMOS .o do simulador, menos main.o (cada
+# um tem o seu main) e servidor.o (a parte web nao e testada aqui e puxaria o
+# recursos_web.h gerado). Ficam em build/, entao o `make clean` os apaga.
+# ---------------------------------------------------------------------------
+OBJ_SEM_MAIN = $(filter-out $(BUILD_DIR)/main.o $(BUILD_DIR)/servidor.o,$(OBJ))
+TESTE        = $(BUILD_DIR)/autoteste$(EXE)
+
+$(TESTE): $(OBJ_SEM_MAIN) $(BUILD_DIR)/autoteste.o
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+
+teste: $(TESTE)
+	@$(call rodar,$(TESTE))
+
+#   make regressao   teste de SISTEMA (tests/regressao.c): cada tests/*/*.txt
+#                    do comeco ao fim, uma linha por arquivo. Para comparar
+#                    antes/depois, use `make -s regressao > arquivo` (o -s tira
+#                    os comandos de compilacao da saida).
+REGRESSAO = $(BUILD_DIR)/regressao$(EXE)
+CASOS     = $(sort $(filter-out %LEIAME.txt,$(wildcard tests/*/*.txt)))
+
+$(REGRESSAO): $(OBJ_SEM_MAIN) $(BUILD_DIR)/regressao.o
+	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS) $(LDLIBS)
+
+regressao: $(REGRESSAO)
+	@$(call rodar,$(REGRESSAO)) $(CASOS)
+
 # Executavel da entrega. -static embute no binario tudo o que viria de DLL/.so
 # (libgcc, winpthread no MinGW, glibc no Linux). A ws2_32 continua dinamica,
 # mas ela faz parte do Windows, entao o arquivo roda numa maquina limpa.
@@ -145,4 +183,4 @@ endif
 
 # Le as dependencias de cabecalho gravadas pelo -MMD. O `-` evita erro no
 # primeiro build, quando nenhum .d existe ainda.
--include $(OBJ:.o=.d)
+-include $(OBJ:.o=.d) $(BUILD_DIR)/autoteste.d $(BUILD_DIR)/regressao.d
