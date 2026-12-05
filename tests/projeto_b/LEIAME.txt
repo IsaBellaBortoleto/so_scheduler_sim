@@ -37,6 +37,18 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
                             1,560; a t3 perde o prazo 9 vezes (ticks 11,
                             22, ..., 88 e 110); fim no tick 120
 
+07_recusa_rm.txt            observado (05/12): RM, 1 CPU; 1 aviso "tarefa
+                            t3 impedida de ser escalonada: U = 0.936 >
+                            limite 0.780 (RM, 3 tarefa(s), 1 CPU(s))";
+                            t3 nunca executa; nenhum prazo perdido; fim
+                            no tick 65
+
+08_recusa_edf_2cpus.txt     observado (05/12): EDF, 2 CPUs; 1 aviso "tarefa
+                            t3 impedida de ser escalonada: U = 2.250 >
+                            limite 2.000 (EDF, 3 tarefa(s), 2 CPU(s))";
+                            t3 nunca executa; nenhum prazo perdido; fim
+                            no tick 39
+
 erro_01_lista_eventos.txt   observado: recusado com 2 erros (linhas 8 e 9:
                             "x" e "-3" nao sao instantes)
 
@@ -52,16 +64,13 @@ A FAZER (kanban 10) -- esqueleto, arquivos ainda nao criados
 Nao ha .txt vazio de proposito: um arquivo so com cabecalho e recusado.
 Tempos das figuras multiplicados por 2 (o livro usa meia unidade).
 
-05_bs_fig2_14.txt           [10.1] Background Server, figura 2.14
-06_ps_fig2_15.txt           [10.1] Polling Server, figura 2.15
-07_ds_fig2_16.txt           [10.1] Deferrable Server, figura 2.16
-08_ss_fig2_17.txt           [10.1] Sporadic Server, figura 2.17
-09_varios_servidores.txt    [10.1] varios servidores, N CPUs; dois nunca
+09_bs_fig2_14.txt           [10.1] Background Server, figura 2.14
+10_ps_fig2_15.txt           [10.1] Polling Server, figura 2.15
+11_ds_fig2_16.txt           [10.1] Deferrable Server, figura 2.16
+12_ss_fig2_17.txt           [10.1] Sporadic Server, figura 2.17
+13_varios_servidores.txt    [10.1] varios servidores, N CPUs; dois nunca
                             atendem a mesma tarefa (req. B 2.2)
-10_sem_servidor.txt         [10.3] professor 26/11: sem servidor, as
+14_sem_servidor.txt         [10.3] professor 26/11: sem servidor, as
                             aperiodicas concorrem DIRETO com as periodicas
                             (muda o "observado" de 01 a 04 acima)
 erro_02_id_servidor.txt     [10.2] id de servidor invalido (ex. "BSx")
-erro_03_reprovado.txt       [10.2] conjunto reprovado no teste de
-                            escalonabilidade: "tarefa X impedida de ser
-                            escalonada: ..." com U, limite e algoritmo

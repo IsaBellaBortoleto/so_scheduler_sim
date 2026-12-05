@@ -1,0 +1,12 @@
+# TESTE: recusa no teste de escalonabilidade do EDF com 2 CPUs (req. B 3).
+# EDF: limite 1 x 2 CPUs = 2 (professor, 26/11: o numero de CPUs
+# multiplica o teto do algoritmo).
+# t1 + t2: U = 3/4 + 3/4 = 1,5 <= 2: aceitas.
+# t1 + t2 + t3: U = 1,5 + 3/4 = 2,25 > 2.
+# ESPERADO: 1 aviso "tarefa t3 impedida de ser escalonada: U = 2.250 >
+# limite 2.000 (EDF, 3 tarefa(s), 2 CPU(s))"; t3 nunca executa; t1 e t2
+# rodam cada uma numa CPU sem perder prazo. A pagina mostra "Recusadas: t3".
+EDF;0;2
+t1;E63946;0;3;4
+t2;2A9D8F;0;3;4
+t3;264653;0;3;4
