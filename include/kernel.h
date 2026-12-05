@@ -46,6 +46,16 @@ void sim_liberar(Simulacao *s);
  * servidor (seção 7); a página mostra (6.6). */
 int sim_fila_aperiodicas(const Estado *e, int *fila);
 
+/* [8.7] Resultado do teste de escalonabilidade (req. B 3) para o estado 'e',
+ * com as tarefas aceitas (sem as RECUSADAS): em *u a utilização e em
+ * *limite o teto do algoritmo, já vezes o nº de CPUs -- a mesma conta que o
+ * teste faz na carga e na edição. No RM com DS, *u fica sem o DS e *limite
+ * é o da equação [19]. Devolve 1 se o algoritmo tem teste (RM ou EDF); 0 se
+ * não tem (criado pelo usuário), e aí *limite não vale.
+ * Depois de trocar de algoritmo ou de CPUs o teste não roda de novo, então
+ * U pode passar do limite. */
+int sim_escalonabilidade(const Estado *e, double *u, double *limite);
+
 /* Troca o algoritmo de escalonamento no meio da simulação (req. 3.1).
  * Vale a partir do próximo tick; no tick 0 (nada executou ainda) vale já
  * para o primeiro intervalo. Devolve 1 se trocou; 0 se recusou, com o

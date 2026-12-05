@@ -854,7 +854,13 @@
        *         "perdeu_prazo": 0|1, "cpu": int (-1 = nenhuma), "sorteada": 0|1,
        *         "eventos": string
        *     } ],
-       *     "fila_aperiodicas": [string...]  (ids, em ordem de chegada)
+       *     "fila_aperiodicas": [string...]  (ids, em ordem de chegada),
+       *     "escalonabilidade": {            (teste do req. B 3, das aceitas)
+       *         "testado": bool,             (false = algoritmo sem teste)
+       *         "u": number, "limite": number|null  (limite já vezes ncpus;
+       *                                     RM com DS: u sem o DS, limite da eq. [19]),
+       *         "recusadas": [string...]     (ids em estado RECUSADA)
+       *     }
        *   }
        *
        *   POST /api/carregar   corpo: os BYTES do arquivo escolhido no seletor,

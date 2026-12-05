@@ -1079,6 +1079,8 @@ static void teste_estado_json(void)
                        "\"algoritmo\":\"\",\"quantum\":0,\"ncpus\":0,"
                        "\"ultimo_evento\":\"\",\"cpus\":[],\"tarefas\":[],"
                        "\"fila_aperiodicas\":[],"
+                       "\"escalonabilidade\":{\"testado\":false,\"u\":0.000,"
+                       "\"limite\":null,\"recusadas\":[]},"
                        "\"algoritmos\":[\"RM\",\"EDF\",\"FILA\"]}") == 0);
     /* "FILA" e um algoritmo criado pelo usuario (garantir_fila): ele aparece
      * na lista sem ninguem mexer no estado_json.c. E o req. 4.2 funcionando. */
@@ -1094,6 +1096,10 @@ static void teste_estado_json(void)
     assert(strstr(buf, "\"eventos\":\"ev \\\"x\\\"\"},{\"id\":\"8\","));
     assert(strstr(buf, "\"cpus\":[{\"id\":0,") && strstr(buf, "},{\"id\":1,"));
     assert(buf[strlen(buf) - 2] == ']' && buf[strlen(buf) - 1] == '}');
+    /* [8.7] A conta do teste: 2/4 (densidade, prazo 4 < periodo 5) + 1/6 =
+     * 0,667 <= 1 x 2 CPUs. */
+    assert(strstr(buf, "\"escalonabilidade\":{\"testado\":true,\"u\":0.667,"
+                       "\"limite\":2.000,\"recusadas\":[]}") != NULL);
 
     /* A CPU mostra o ID da tarefa, e nao a posicao dela no vetor: a tarefa
      * de id 7 esta na posicao 0. A atribuicao e feita a mao aqui, porque
@@ -1109,6 +1115,19 @@ static void teste_estado_json(void)
     /* Buffer pequeno: -1 e NADA pela metade (contrato de estado_json.h). */
     assert(estado_json_com_avisos(&s, NULL, pequeno, sizeof pequeno) == -1);
     assert(pequeno[0] == '\0');
+    sim_liberar(&s);
+
+    /* Com recusada: U e limite sao do conjunto ACEITO (so a 1, n = 1, limite
+     * 1) e a recusada aparece pelo id. Sem teste (FILA): limite null. */
+    iniciar_de_texto(&s, "RM;0;1\n1;;0;4;10\n2;;0;5;10");
+    assert(estado_json_com_avisos(&s, NULL, buf, sizeof buf) > 0);
+    assert(strstr(buf, "\"escalonabilidade\":{\"testado\":true,\"u\":0.400,"
+                       "\"limite\":1.000,\"recusadas\":[\"2\"]}") != NULL);
+    sim_liberar(&s);
+    iniciar_de_texto(&s, "FILA;0;1\n1;;0;5;4");
+    assert(estado_json_com_avisos(&s, NULL, buf, sizeof buf) > 0);
+    assert(strstr(buf, "\"escalonabilidade\":{\"testado\":false,\"u\":1.250,"
+                       "\"limite\":null,\"recusadas\":[]}") != NULL);
     sim_liberar(&s);
 
     /* Avisos do carregamento (resposta de /api/carregar). A tarefa 2 tem

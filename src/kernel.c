@@ -385,6 +385,26 @@ static double limite_utilizacao(const Estado *e, int n)
     return n * (pow(2.0, 1.0 / n) - 1.0) * e->ncpus;
 }
 
+/* O U e o limite que se COMPARAM para o conjunto 0..ate (sem as RECUSADAS).
+ * No RM com DS, U é só das outras tarefas e o limite é o da eq. [19];
+ * senão U inclui o DS. *n e *u_ds vão para a mensagem. Devolve 1 se o RM
+ * com DS está em jogo. Usada pelo teste e pelo JSON (sim_escalonabilidade),
+ * para a página mostrar exatamente a conta que o teste fez. */
+static int conta_e_limite(const Estado *e, int ate, double *u, double *lim,
+                          int *n, double *u_ds)
+{
+    int ds_rm;
+
+    *u = utilizacao(e, ate, n, u_ds);
+    *lim = limite_utilizacao(e, *n);
+    ds_rm = *u_ds > 0 && str_igual_ci(e->algoritmo, "RM");
+    if (ds_rm)
+        *lim = log((*u_ds + 2.0) / (2.0 * *u_ds + 1.0)) * e->ncpus; /* eq. [19] */
+    else
+        *u += *u_ds; /* EDF: o DS é só mais uma periódica */
+    return ds_rm;
+}
+
 /* O conjunto 0..ate (sem as RECUSADAS) é escalonável? 1 = sim; 0 = não, com
  * o motivo em nome de 'quem', a tarefa sendo testada. Na carga, ate = quem
  * (as anteriores já aceitas, mais ela); na edição, ate = a última (todas),
@@ -393,15 +413,9 @@ static int escalonabilidade_admitir(const Estado *e, int ate, int quem,
                                     char *motivo, int tam)
 {
     int n;
-    double u_ds;
-    double u = utilizacao(e, ate, &n, &u_ds);
-    double lim = limite_utilizacao(e, n);
-    int ds_rm = u_ds > 0 && str_igual_ci(e->algoritmo, "RM");
+    double u, lim, u_ds;
+    int ds_rm = conta_e_limite(e, ate, &u, &lim, &n, &u_ds);
 
-    if (ds_rm)
-        lim = log((u_ds + 2.0) / (2.0 * u_ds + 1.0)) * e->ncpus; /* eq. [19] */
-    else
-        u += u_ds; /* EDF: o DS é só mais uma periódica */
     if (u <= lim + FOLGA_U)
         return 1;
     if (ds_rm)
@@ -470,6 +484,17 @@ static int escalonabilidade_edicao(const Estado *e, int i, const TCB *antes,
         return 1;
     snprintf(motivo, tam, "%s. A edicao de %s nao foi aplicada.", base, campo);
     return 0;
+}
+
+/* [8.7] Para o JSON (kernel.h). Recalcula do estado atual a cada chamada,
+ * então acompanha edição, troca de algoritmo e de CPUs. */
+int sim_escalonabilidade(const Estado *e, double *u, double *limite)
+{
+    int n;
+    double u_ds;
+
+    conta_e_limite(e, e->ntarefas - 1, u, limite, &n, &u_ds);
+    return limite_utilizacao(e, 0) >= 0;
 }
 
 /* ------------------- Projeto B: servidores (esqueleto [7]) ---------------- */

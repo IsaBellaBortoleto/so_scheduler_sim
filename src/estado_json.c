@@ -246,8 +246,33 @@ int estado_json_com_avisos(const Simulacao *sim, const Diagnostico *d,
         free(fila);
     }
     sai(&s, "]");
-    /* TODO [8.7]: "escalonabilidade": {"algoritmo", "u", "limite",
-     * "recusadas": [ids]} para a página mostrar o resultado do teste. */
+
+    /* [8.7] Resultado do teste de escalonabilidade (req. B 3), da mesma
+     * conta que o núcleo usa para aceitar ou recusar. Sem teste (algoritmo
+     * criado pelo usuário), "limite" é null: a página diz que não houve
+     * teste, em vez de mostrar um limite que não existe. */
+    {
+        double u, limite;
+        int testado = sim_escalonabilidade(e, &u, &limite);
+        int primeira = 1;
+
+        sai(&s, ",\"escalonabilidade\":{\"testado\":%s,\"u\":%.3f,\"limite\":",
+            testado ? "true" : "false", u);
+        if (testado)
+            sai(&s, "%.3f", limite);
+        else
+            sai(&s, "null");
+        sai(&s, ",\"recusadas\":[");
+        for (int i = 0; i < e->ntarefas; i++)
+            if (e->tarefas[i].estado == EST_RECUSADA)
+            {
+                if (!primeira)
+                    sai(&s, ",");
+                sai_texto(&s, e->tarefas[i].id);
+                primeira = 0;
+            }
+        sai(&s, "]}");
+    }
     /* Algoritmos registrados: a página monta o seletor com esta
      * lista, então um algoritmo novo aparece na tela sem mexer no HTML. */
     sai(&s, ",\"algoritmos\":[");
