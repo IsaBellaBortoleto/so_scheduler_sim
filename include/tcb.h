@@ -142,15 +142,23 @@ typedef struct {
     /* ---- Projeto B: servidores (TODO [7]: ainda sem uso no núcleo) ---- */
     TipoServidor tipo_servidor; /* SERV_NENHUM se não é servidor          */
     int  capacidade;   /* SERVIDOR: capacidade restante no período (Cs
-                        * cheia = duracao). BS não usa (cap. 2.8.1)     */
+                        * cheia = duracao). BS não usa (cap. 2.8.1).
+                        * É GLOBAL e POR SERVIDOR (professor 03/12): as
+                        * aperiódicas de um mesmo servidor gastam dela
+                        * ao mesmo tempo em CPUs diferentes, em qualquer
+                        * tipo de servidor                              */
     int  servidor;     /* APERIÓDICA/ESPORÁDICA: índice do servidor que a
                         * atende, -1 = nenhum. Fica presa a ele até
                         * terminar (professor 26/11). Guardado na
                         * aperiódica, e não "tarefa atendida" no servidor,
-                        * para valer nas duas leituras do SS: 1 CPU por
-                        * servidor ou capacidade global em várias CPUs
-                        * (conflito em aberto, respostas de 26/11)       */
-    /* SS [7.6]: intervalo ativo atual e recargas agendadas. */
+                        * porque um servidor atende VÁRIAS ao mesmo tempo
+                        * (capacidade global, professor 03/12)           */
+    /* SS [7.6]: intervalo ativo atual e recargas agendadas. O livro
+     * define o intervalo ativo por pss <= ps, que só vale com 1 CPU.
+     * Generalização proposta pelo Vinícius (o professor confirmou o
+     * exemplo, não a regra): começa quando há aperiódica pendente E
+     * capacidade; termina quando acabam as aperiódicas OU a capacidade;
+     * recarga em inicio_ativo + Ps. TODO [7.6]: confirmar e justificar. */
     int  inicio_ativo; /* tick em que o intervalo ativo começou, -1 = inativo */
     int  consumido;    /* capacidade gasta no intervalo ativo atual          */
     int  n_recargas;

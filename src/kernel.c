@@ -363,24 +363,46 @@ static void escalonabilidade_testar_carga(Estado *e, Diagnostico *d)
  *    ativar()                  (início de período do servidor = chegada)
  *    servidores_recarregar()   [7.3-7.6]
  *    servidores_pegar_da_fila()[7.2][7.8]
- *    escalonar()               (servidor disputa CPU como periódica)
- * Diagrama: diagramas/projeto_b_servidores.puml (atualizar BS e "sem
- * servidor" com as respostas de 26/11 [11.2]). */
+ *    escalonar()               (aperiódicas do servidor disputam CPU com
+ *                               a prioridade DELE)
+ *
+ * CAPACIDADE GLOBAL POR SERVIDOR (professor 03/12): cada servidor tem a
+ * sua capacidade, e as aperiódicas presas a ele podem executar AO MESMO
+ * TEMPO em CPUs diferentes, todas gastando dela -- vale para qualquer
+ * tipo de servidor. Por isso quem ocupa a CPU é a APERIÓDICA (com a
+ * prioridade do servidor: período no RM, prazo de periódica no EDF), e
+ * não o TCB do servidor; o servidor é o "caixa" da capacidade.
+ * TODO [7.7]: o escalonador ordena por campos do TCB (escalonador.c), então
+ * a aperiódica precisa disputar com os campos do servidor dela.
+ *
+ * TICKS INTEIROS (professor 03/12, escolha da dupla): o exemplo dele (cap.
+ * 5, 2 aperiódicas em 2 CPUs -> acaba em 2,5 u.t.) só sai exato com
+ * 1 u.t. = 2 ticks. Mantendo 1 tick = 1 u.t., a regra tem de garantir que
+ * a execução nunca passe da capacidade. Proposta (Vinícius): no escalonar,
+ * um servidor nunca tem mais aperiódicas nas CPUs do que a capacidade que
+ * sobra -- 2 ticks com as duas (4 u.), no 3º só a 1ª da fila (1 u.).
+ * TODO [7.7]: decidir com a dupla e justificar aqui.
+ *
+ * Diagrama: diagramas/projeto_b_servidores.puml (atualizar BS, "sem
+ * servidor" e a capacidade global com as respostas de 26/11 e 03/12 [11.2]). */
 
 /* [7.3] Background Server: segue o capítulo À RISCA (professor 26/11) --
  * sem capacidade nem período, só executa quando não há periódica PRONTA
  * nem EXECUTANDO (prioridade mais baixa de todas).
  * TODO [7.3]: implementar; o escalonar() precisa deixar o BS por último
- * (fora da ordenação do algoritmo). */
+ * (fora da ordenação do algoritmo). Sem capacidade, nada limita quantas
+ * aperiódicas do BS ocupam as CPUs que sobram; o professor (05/12) só disse
+ * "BS é de um jeito, SS é de outro": decidir e justificar. */
 static int bs_pode_executar(const Estado *e)
 {
     (void)e;
     return 0;
 }
 
-/* [7.7] O servidor 'srv' pode disputar CPU neste tick?
- *   BS     bs_pode_executar e alguma aperiódica com ele/na fila
- *   PS/DS/SS  capacidade > 0 e alguma aperiódica presa a ele
+/* [7.7] As aperiódicas do servidor 'srv' podem disputar CPU neste tick?
+ *   BS        bs_pode_executar
+ *   PS/DS/SS  capacidade > 0 (e no máximo 'capacidade' delas nas CPUs ao
+ *             mesmo tempo, se a regra dos ticks inteiros for essa)
  * TODO [7.7]: implementar e usar em vai_para_fila_de_prontos/escalonar. */
 static int servidor_pode_executar(const Estado *e, int srv)
 {
@@ -417,14 +439,14 @@ static void servidores_recarregar(Simulacao *s)
     (void)s;
 }
 
-/* [7.2][7.8] Cada servidor que pode atender e não tem tarefa presa a ele
- * RETIRA uma da fila global (servidor_escolher) e marca t->servidor: a
- * tarefa some da fila de todos os outros (req. B 2.2) e fica com ESTE
- * servidor até terminar (professor 26/11), mesmo perdendo CPU ou
- * capacidade. Pegar = EVENTO (precisa_escalonar).
- * TODO [7.2]: implementar. Em aberto (respostas de 26/11): se o SS for
- * "global", ele pode atender várias ao mesmo tempo em CPUs diferentes, e
- * aqui ele pegaria mais de uma. */
+/* [7.2][7.8] Cada servidor que pode atender RETIRA tarefas da fila global
+ * (servidor_escolher) e marca t->servidor: a tarefa some da fila de todos
+ * os outros (req. B 2.2) e fica com ESTE servidor até terminar (professor
+ * 26/11), mesmo perdendo CPU ou capacidade. Como a capacidade é global
+ * (professor 03/12), um servidor pode ter VÁRIAS presas a ele, uma por CPU
+ * que conseguir. Pegar = EVENTO (precisa_escalonar).
+ * TODO [7.2]: implementar; decidir quantas um servidor pega de uma vez
+ * (proposta: até ncpus, limitado pela capacidade restante). */
 static void servidores_pegar_da_fila(Simulacao *s)
 {
     (void)s;
@@ -432,14 +454,13 @@ static void servidores_pegar_da_fila(Simulacao *s)
     (void)servidor_pode_executar;
 }
 
-/* [7.7] O servidor 'srv' executou um tick: gasta 1 da capacidade e 1 do
- * exec_restante da aperiódica que ele atende; ela terminou ou a
- * capacidade zerou = EVENTO. Capacidade zero no meio: o servidor sai da
- * CPU e a aperiódica continua presa a ele, esperando a recarga.
+/* [7.7] Uma aperiódica presa ao servidor 'srv' executou um tick numa CPU:
+ * gasta 1 da capacidade DELE (o exec_restante dela o executar() já
+ * desconta). Com k aperiódicas dele em k CPUs, a capacidade cai k no tick
+ * (capacidade global, professor 03/12). Capacidade zerou = EVENTO: as
+ * aperiódicas dele saem das CPUs e continuam presas, esperando a recarga.
  * SS também soma em 'consumido' (o quanto repor depois) [7.6].
- * TODO [7.7]: implementar. Em aberto: SS global gasta a capacidade em
- * paralelo (ex. cap. 5, 2 CPUs -> acaba em 2,5 u.t.; em ticks inteiros,
- * 2 ticks com as duas e o 3º só com a 1ª da fila?). */
+ * TODO [7.7]: implementar (BS não gasta: não tem capacidade). */
 static void servidor_consumir(Simulacao *s, int srv)
 {
     (void)s;
@@ -618,14 +639,13 @@ static void executar(Simulacao *s)
     for(int i = 0; i < executando->ntarefas; i++)
     {
          TCB *tarefa = &executando->tarefas[i];
-         if (tarefa->estado == EST_EXECUTANDO && tarefa->tipo == TIPO_SERVIDOR)
+         if (tarefa->estado == EST_EXECUTANDO)
          {
-             /* [7.7] O servidor não tem trabalho próprio: o tick vai para a
-              * aperiódica que ele atende e sai da capacidade dele. */
-             servidor_consumir(s, i);
-         }
-         else if (tarefa->estado == EST_EXECUTANDO)
-         {
+             /* [7.7] Aperiódica presa a um servidor: o tick sai também da
+              * capacidade dele (global, professor 03/12). servidor é -1
+              * em toda tarefa enquanto não existe servidor ([7.1]). */
+             if (tarefa->servidor >= 0)
+                 servidor_consumir(s, tarefa->servidor);
              tarefa->exec_restante--;
              if (executando->quantum > 0 && tarefa->quantum_restante > 0)
              {
