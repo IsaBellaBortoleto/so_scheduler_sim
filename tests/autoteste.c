@@ -956,11 +956,35 @@ static void teste_gantt(void)
         svg[n] = '\0';
         fseek(f, 0, SEEK_END); /* ler -> escrever exige reposicionar */
         assert(strstr(svg, ">▲<") != NULL && strstr(svg, ">▼<") != NULL);
+        /* [9.2] Nenhuma recusada: o ⊘ so aparece uma vez, na legenda. */
+        assert(strstr(svg, ">⊘<") != NULL && strstr(strstr(svg, ">⊘<") + 1, ">⊘<") == NULL);
     }
     assert(gantt_svg(&s, f, 3, 5) == 1);
     assert(gantt_svg(&s, f, 5, 3) == 0);
     assert(gantt_svg(&s, f, 0, s.n_hist) == 0);
     assert(ftell(f) > 0);
+    fclose(f);
+    remove("autoteste_gantt.svg");
+    sim_liberar(&s);
+
+    /* [9.2] Tarefa RECUSADA no teste de escalonabilidade (como em
+     * 07_recusa_rm): t3 ganha o ⊘ no tick do ingresso (2), alem do da
+     * legenda. */
+    f = fopen("autoteste_gantt.svg", "w+b");
+    assert(f != NULL);
+    iniciar_de_texto(&s, "RM;0;1\nt1;;0;2;5\nt2;;0;2;7\nt3;;2;2;8");
+    assert(s.atual.tarefas[2].estado == EST_RECUSADA);
+    while (sim_avancar(&s))
+        ;
+    assert(gantt_svg(&s, f, 0, s.n_hist - 1) == 1);
+    {
+        static char svg[1 << 17];
+        size_t n;
+        rewind(f);
+        n = fread(svg, 1, sizeof svg - 1, f);
+        svg[n] = '\0';
+        assert(strstr(svg, ">⊘<") != NULL && strstr(strstr(svg, ">⊘<") + 1, ">⊘<") != NULL);
+    }
     fclose(f);
     remove("autoteste_gantt.svg");
     sim_liberar(&s);
@@ -1093,6 +1117,9 @@ static void teste_estado_json(void)
                        "\"algoritmo\":\"EDF\",\"quantum\":3,\"ncpus\":2,") == buf);
     assert(strstr(buf, "{\"id\":\"7\",\"cor\":\"#FF000A\",\"ingresso\":0,\"duracao\":2,"
                        "\"periodo\":5,\"prazo\":4,"));
+    /* [9.4] Sem servidor: tipo_servidor e servidor null. */
+    assert(strstr(buf, "\"n_instantes\":0,\"tipo_servidor\":null,\"capacidade\":0,"
+                       "\"servidor\":null,\"estado\":"));
     assert(strstr(buf, "\"eventos\":\"ev \\\"x\\\"\"},{\"id\":\"8\","));
     assert(strstr(buf, "\"cpus\":[{\"id\":0,") && strstr(buf, "},{\"id\":1,"));
     assert(buf[strlen(buf) - 2] == ']' && buf[strlen(buf) - 1] == '}');
@@ -1115,6 +1142,17 @@ static void teste_estado_json(void)
     /* Buffer pequeno: -1 e NADA pela metade (contrato de estado_json.h). */
     assert(estado_json_com_avisos(&s, NULL, pequeno, sizeof pequeno) == -1);
     assert(pequeno[0] == '\0');
+
+    /* [9.4] Com servidor (o parser ainda nao cria [7.1]: o teste marca a
+     * mao): a tarefa 7 vira PS com capacidade 1 e atende a 8. Fica no fim
+     * porque nada depois le esses campos. */
+    s.atual.tarefas[0].tipo = TIPO_SERVIDOR;
+    s.atual.tarefas[0].tipo_servidor = SERV_PS;
+    s.atual.tarefas[0].capacidade = 1;
+    s.atual.tarefas[1].servidor = 0;
+    estado_json_com_avisos(&s, NULL, buf, sizeof buf);
+    assert(strstr(buf, "\"tipo_servidor\":\"PS\",\"capacidade\":1,\"servidor\":null,"));
+    assert(strstr(buf, "\"tipo_servidor\":null,\"capacidade\":0,\"servidor\":\"7\","));
     sim_liberar(&s);
 
     /* Com recusada: U e limite sao do conjunto ACEITO (so a 1, n = 1, limite

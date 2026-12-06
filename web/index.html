@@ -421,6 +421,13 @@
       #tabela-tarefas th {
         white-space: nowrap;
       }
+      /* [9.5] "↳ PS01" sob o id: servidor que atende a aperiódica. */
+      .atendida-por {
+        display: block;
+        font-size: 0.7rem;
+        color: var(--cor-texto-fraco);
+        white-space: nowrap;
+      }
       /* Título com explicação (atributo data-dica): sublinhado pontilhado e cursor
  * de ajuda, o sinal comum de "passe o mouse aqui para ver o que é".
  * A dica é desenhada AQUI, e não com o atributo title do navegador: a do
@@ -843,7 +850,7 @@
                 >
                   estado
                 </th>
-                <th data-dica="tipo: P = periódica, A = aperiódica, E = esporádica">
+                <th data-dica="tipo: P = periódica, A = aperiódica, E = esporádica; BS, PS, DS ou SS = servidor (o ↳ abaixo do id diz qual servidor atende a tarefa)">
                   tipo
                 </th>
                 <th data-dica="ingresso: tick em que a tarefa entra no sistema">
@@ -865,7 +872,7 @@
                   Di
                 </th>
                 <th
-                  data-dica="Ci restante: ticks de CPU que faltam para a execução atual terminar"
+                  data-dica="Ci restante: ticks de CPU que faltam para a execução atual terminar; no servidor, a capacidade restante (BS não tem)"
                 >
                   Ci rest.
                 </th>
@@ -914,8 +921,12 @@
        *     "tarefas": [ {
        *         "id": string (ex. "t06"), "cor": "#RRGGBB",
        *         "ingresso": int, "duracao": int, "periodo": int, "prazo": int,
-       *         "tipo": "PERIODICA"|"APERIODICA"|"ESPORADICA",
+       *         "tipo": "PERIODICA"|"APERIODICA"|"ESPORADICA"|"SERVIDOR",
        *         "prox_evento": int, "n_instantes": int,
+       *         "tipo_servidor": "BS"|"PS"|"DS"|"SS" | null (não é servidor),
+       *         "capacidade": int (capacidade restante do servidor),
+       *         "servidor": string | null (id do servidor que atende a
+       *                     aperiódica/esporádica; null = nenhum),
        *         "estado": "INATIVA"|"PRONTA"|"EXECUTANDO"|"SUSPENSA"|"CONCLUIDA"|"RECUSADA",
        *         "exec_restante": int, "quantum_restante": int,
        *         "ativacao": int, "deadline_abs": int, "ativacoes": int,
@@ -1612,9 +1623,8 @@
           /* Tabela de tarefas: uma linha por tarefa, com o que o TCB guarda
            * dela neste tick (req. 1.5.1: examinar cada tarefa no passo a passo).
            * Com ~190 tarefas a tabela fica longa; o painel lateral rola.
-           * TODO [9.5]: colunas/indicação de servidor (tipo BS/PS/DS/SS e
-           * capacidade restante) e, na aperiódica, qual servidor a atende
-           * (campos "tipo_servidor", "capacidade", "servidor" do JSON). */
+           * [9.5] Servidores: "tipo_servidor", "capacidade" e "servidor" do
+           * JSON aparecem nas colunas tipo, Ci rest. e id (abaixo). */
           $("#tabela-tarefas tbody").innerHTML = "";
           for (const tarefa of estado.tarefas) {
             const tr = document.createElement("tr");
@@ -1624,14 +1634,28 @@
             /* Destaca a linha da tarefa aberta no painel de edição. */
             if (tarefa.id === app.tarefaSelecionada)
               tr.classList.add("selecionada");
+            /* [9.5] Aperiódica/esporádica atendida por um servidor: o id dele
+             * numa 2ª linha da célula ("↳ PS01"). Numa coluna própria a
+             * tabela não caberia no painel. */
             celula(tr, tarefa.id);
+            if (tarefa.servidor !== null) {
+              const sub = document.createElement("span");
+              sub.className = "atendida-por";
+              sub.textContent = "↳ " + tarefa.servidor;
+              sub.title = "atendida pelo servidor " + tarefa.servidor;
+              tr.lastChild.append(sub);
+            }
             celula(tr, tarefa.estado);
-            celula(tr, tarefa.tipo.charAt(0)); /* P, A ou E */
+            /* P, A ou E; servidor mostra o tipo dele (BS, PS, DS, SS). */
+            celula(tr, tarefa.tipo_servidor ?? tarefa.tipo.charAt(0));
             celula(tr, tarefa.ingresso);
             celula(tr, tarefa.duracao);
             celula(tr, tarefa.periodo);
             celula(tr, tarefa.prazo);
-            celula(tr, tarefa.exec_restante);
+            /* Servidor: a capacidade restante no lugar do Ci restante (é o
+             * "Ci" dele, cap. 2.8). O BS não tem capacidade: "--". */
+            celula(tr, tarefa.tipo_servidor === "BS" ? "--"
+                         : tarefa.tipo_servidor ? tarefa.capacidade : tarefa.exec_restante);
             /* Próxima chegada: mostra o efeito de editar o período. Tarefa
              * concluída, ou que não chega mais (-1: aperiódica que já chegou,
              * esporádica sem ocorrência pela frente), mostra "--". */

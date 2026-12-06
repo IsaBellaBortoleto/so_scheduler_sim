@@ -44,7 +44,9 @@ typedef enum {
     MARCA_SORTEIO,     /* a tarefa venceu um desempate por sorteio (4.3-5)   */
     MARCA_CHEGADA,     /* nova ativação da tarefa entrou no sistema (2.2)    */
     MARCA_TERMINO,     /* a ativação terminou (2.2)                          */
-    MARCA_PRAZO        /* deadline perdido: é um ERRO e deve aparecer (3.3)  */
+    MARCA_PRAZO,       /* deadline perdido: é um ERRO e deve aparecer (3.3)  */
+    MARCA_RECUSADA     /* [9.2] reprovada no teste de escalonabilidade (req.
+                        * B 3): nunca executa; marcada no tick do ingresso  */
 } Marca;
 
 /* Descobre os eventos da tarefa `i` no instante `t`, comparando
@@ -86,6 +88,11 @@ static int marca_em(const Simulacao *s, int t, int i)
     if (agora->sorteada && agora->estado == EST_EXECUTANDO &&
         (antes == NULL || antes->estado != EST_EXECUTANDO))
         marcas |= 1 << MARCA_SORTEIO;
+
+    /* [9.2] RECUSADA: a linha dela fica vazia (nunca executa); o símbolo no
+     * tick em que ela entraria mostra que não foi esquecida, foi recusada. */
+    if (agora->estado == EST_RECUSADA && agora->ingresso == t)
+        marcas |= 1 << MARCA_RECUSADA;
     return marcas;
 }
 
@@ -126,8 +133,8 @@ static void ordem_por_id(const Estado *e, int *ordem)
 /* Símbolo de cada marcador, na ordem do enum Marca. São caracteres de texto
  * (UTF-8), não desenhos: o SVG vai com charset=utf-8 e o navegador os
  * desenha com a fonte. */
-static const char *const SIMBOLO[] = { "", "★", "▲", "▼", "✖" };
-static const char *const COR_SIMBOLO[] = { "", "#fca311", "black", "black", "red" };
+static const char *const SIMBOLO[] = { "", "★", "▲", "▼", "✖", "⊘" };
+static const char *const COR_SIMBOLO[] = { "", "#fca311", "black", "black", "red", "#b00020" };
 
 /* CONTORNO de cada símbolo: o marcador fica por cima do bloco da tarefa,
  * cuja cor vem do arquivo e pode ser qualquer uma; sem contorno, um ▲ preto
@@ -135,7 +142,7 @@ static const char *const COR_SIMBOLO[] = { "", "#fca311", "black", "black", "red
  * Os escuros ganham contorno branco. A estrela amarela ganha contorno
  * escuro: com contorno branco ela sumiria nas células brancas (pronta) e no
  * fundo do gráfico. */
-static const char *const CONTORNO_SIMBOLO[] = { "", "#5a3a00", "white", "white", "white" };
+static const char *const CONTORNO_SIMBOLO[] = { "", "#5a3a00", "white", "white", "white", "white" };
 
 /* Cor do destaque do sorteio (req. 4.3): a célula sorteada ganha uma borda
  * desta cor, além da estrela. É o evento mais raro do gráfico e o
@@ -163,9 +170,10 @@ static void borda_sorteio(FILE *f, int x, int y, int largura, int altura)
 /* Posição de cada marcador dentro da célula (na ordem do enum Marca): um
  * canto para cada, para vários eventos no mesmo tick não se cobrirem.
  *   sorteio: inferior direito    chegada: inferior esquerdo
- *   término: superior esquerdo   prazo:   superior direito */
-static const int CANTO_DX[] = { 0, CEL_W - 3, 3, 3, CEL_W - 3 };
-static const int CANTO_DY[] = { 0, LIN_H - 3, LIN_H - 3, 10, 10 };
+ *   término: superior esquerdo   prazo:   superior direito
+ *   recusada: centro (a linha está vazia, nada a cobrir) */
+static const int CANTO_DX[] = { 0, CEL_W - 3, 3, 3, CEL_W - 3, CEL_W / 2 };
+static const int CANTO_DY[] = { 0, LIN_H - 3, LIN_H - 3, 10, 10, LIN_H / 2 + 4 };
 
 /* Itens da legenda (requisito 2.1). 'marca' != MARCA_NENHUMA desenha o
  * símbolo do marcador em vez da amostra de preenchimento. */
@@ -183,11 +191,12 @@ static const struct {
     { NULL,         MARCA_TERMINO, "término" },
     { NULL,         MARCA_PRAZO,   "prazo perdido" },
     { NULL,         MARCA_SORTEIO, "sorteio" },
-    /* TODO [9.2]: itens do Projeto B, junto com as marcas novas no enum
-     * Marca e em marca_em: entrada do servidor (seta ↓, professor 19/11),
-     * servidor ativo (borda preta), recarga de capacidade, tarefa recusada
-     * no teste de escalonabilidade. Chegada da esporádica já usa a
-     * MARCA_CHEGADA. Cada item novo aparece também no SVG exportado [9.3]. */
+    { NULL,         MARCA_RECUSADA, "recusada" },
+    /* TODO [9.2]: itens do Projeto B que dependem do grupo 7, junto com as
+     * marcas novas no enum Marca e em marca_em: entrada do servidor (seta
+     * ↓, professor 19/11), servidor ativo (borda preta), recarga de
+     * capacidade. Chegada da esporádica já usa a MARCA_CHEGADA. Cada item
+     * novo aparece também no SVG exportado [9.3]. */
 };
 #define N_LEGENDA ((int)(sizeof LEGENDA / sizeof LEGENDA[0]))
 
@@ -346,7 +355,8 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
                 celula(saida, x, y, "none", "#555");
             else if (tc->estado == EST_SUSPENSA)
                 celula(saida, x, y, "url(#susp)", "black");
-            /* INATIVA/CONCLUIDA/RECUSADA: nada. */
+            /* INATIVA/CONCLUIDA/RECUSADA: célula vazia (a RECUSADA ganha
+             * o ⊘ no ingresso, marca_em). */
 
             /* [9.1] Servidor ativo: retângulo de borda preta com a
              * aperiódica atendida dentro. No-op até existir servidor. */
@@ -356,7 +366,7 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
              * por cima dela. Mesma posição e tamanho da célula. */
             if (marcas & (1 << MARCA_SORTEIO))
                 borda_sorteio(saida, x, y + 2, CEL_W, LIN_H - 4);
-            for (int m = MARCA_SORTEIO; m <= MARCA_PRAZO; m++)
+            for (int m = MARCA_SORTEIO; m <= MARCA_RECUSADA; m++)
                 if (marcas & (1 << m))
                     simbolo(saida, x + CANTO_DX[m], y + CANTO_DY[m], m, 8);
         }

@@ -155,8 +155,9 @@ static void sai_cpu(Saida *s, const Estado *e, const CPU *c)
     sai(s, ",\"ticks_desligada\":%d}", c->ticks_desligada);
 }
 
-/* Uma tarefa, com todos os campos do TCB que a página mostra. */
-static void sai_tarefa(Saida *s, const TCB *t)
+/* Uma tarefa, com todos os campos do TCB que a página mostra. Recebe o
+ * Estado para trocar o índice do servidor (TCB.servidor) pelo id dele. */
+static void sai_tarefa(Saida *s, const Estado *e, const TCB *t)
 {
     /* %02X = dois dígitos hexadecimais com zero à esquerda: 255,0,10 vira
      * "#FF000A", o formato de cor do CSS. */
@@ -169,10 +170,22 @@ static void sai_tarefa(Saida *s, const TCB *t)
         t->ingresso, t->duracao, t->periodo, t->prazo);
     sai(s, "\"tipo\":\"%s\",\"prox_evento\":%d,\"n_instantes\":%d,",
         tipo_nome(t->tipo), t->prox_evento, t->n_instantes);
-    /* TODO [9.4]: "tipo_servidor" (servidor_tipo_nome), "capacidade" e
-     * "servidor" (id de quem atende a aperiódica, ou null). Ao incluir,
-     * atualizar o texto esperado em teste_estado_json (main.c), que
-     * compara a string inteira, e o comentário do formato em index.html. */
+    /* [9.4] Servidores (req. B 2 e B 4): "tipo_servidor" ("BS", "PS", "DS",
+     * "SS" ou null se não é servidor), "capacidade" restante (só tem
+     * sentido no servidor) e "servidor", o id de quem atende a aperiódica
+     * ou esporádica (null = nenhum). null, e não "": como no "tarefa" da
+     * CPU, nenhum texto reservado se confunde com um id de verdade. */
+    sai(s, "\"tipo_servidor\":");
+    if (t->tipo_servidor == SERV_NENHUM)
+        sai(s, "null");
+    else
+        sai(s, "\"%s\"", servidor_tipo_nome(t->tipo_servidor));
+    sai(s, ",\"capacidade\":%d,\"servidor\":", t->capacidade);
+    if (t->servidor < 0 || t->servidor >= e->ntarefas)
+        sai(s, "null");
+    else
+        sai_texto(s, e->tarefas[t->servidor].id);
+    sai(s, ",");
     /* estado_nome só devolve palavras fixas (INATIVA, PRONTA...): não
      * precisa de sai_texto. */
     sai(s, "\"estado\":\"%s\",", estado_nome(t->estado));
@@ -226,7 +239,7 @@ int estado_json_com_avisos(const Simulacao *sim, const Diagnostico *d,
     {
         if (i > 0)
             sai(&s, ",");
-        sai_tarefa(&s, &e->tarefas[i]);
+        sai_tarefa(&s, e, &e->tarefas[i]);
     }
     sai(&s, "]"); /* fecha só a lista de tarefas */
 
