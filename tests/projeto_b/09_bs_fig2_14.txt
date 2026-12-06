@@ -1,0 +1,23 @@
+# TESTE [10.1]: Background Server, figura 2.14 do livro (cap. 2.8.1),
+# tempos x2 (o livro usa meia unidade; professor 19/11).
+# Livro: A C4 P10, B C8 P20, C C1 chega em 5, D C1 chega em 12.
+# Aqui:  A C8 P20, B C16 P40, C C2 chega em 10, D C2 chega em 24.
+# BS segue EXATAMENTE o cap. 2.8 (professor 26/11): sem capacidade nem
+# periodo, atende as aperiodicas so quando nao ha periodica pronta, com a
+# prioridade mais baixa. Duracao e periodo da linha BS01 nao sao usados.
+# Teste de escalonabilidade: o BS nao entra; U = 8/20 + 16/40 = 0,8 <=
+# 0,828 (RM, 2 tarefas): todas aceitas.
+# ESPERADO (livro x2), RM, 1 CPU:
+#   ticks  0-7 : A        ticks 20-27: A
+#   ticks  8-19: B        ticks 28-31: B (termina a 1a de B)
+#   ticks 32-33: C (BS)   ticks 34-35: D (BS)   ticks 36-39: CPU livre
+#   C espera de 10 a 32 e D de 24 a 34: so rodam com a fila de prontos
+#   vazia. Nenhum prazo perdido.
+# Antes do grupo 7 (7.1) o BS01 nao e reconhecido: vira aperiodica comum
+# (periodo 0) e o resultado observado e outro.
+RM;0;1
+A;4C9BE8;0;8;20
+B;F4A261;0;16;40
+BS01;888888;0;1;0
+C;2A9D8F;10;2;0
+D;E63946;24;2;0

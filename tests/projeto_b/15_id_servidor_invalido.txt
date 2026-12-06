@@ -1,0 +1,20 @@
+# TESTE [10.2]: ids de servidor fora do padrao BSxx/PSxx/DSxx/SSxx (req.
+# B 2: "xx" e um inteiro). Um arquivo nesse formato NAO e recusado (req.
+# 3.3.7): mesma regra das listas de eventos (LEIAME), aviso e segue.
+#   BSx  : "x" nao e numero -> tarefa COMUM (aqui periodica), com aviso
+#   PS   : sem numero       -> tarefa COMUM, com aviso
+#   DS03 : servidor DS com periodo 0 (o DS precisa de periodo > 0, cap.
+#          2.8.1) -> so esta linha e ignorada, com aviso
+#   ss04 : SS valido em minusculas (req. 3.3.2)
+# Teste de escalonabilidade: U = 1/5 + 1/10 + 1/10 + 1/10 (ss04) = 0,5.
+# ESPERADO: carrega com 3 avisos (BSx, PS, DS03); a1 (chega em 2) e
+# atendida pelo ss04; nenhuma tarefa recusada.
+# A decisao "aviso, e nao erro" e do 7.1 (servidor_pelo_id, config.c):
+# confirmar com a Ana.
+RM;0;1
+1;E63946;0;1;5
+BSx;2A9D8F;0;1;10
+PS;F4A261;0;1;10
+DS03;264653;0;1;0
+ss04;888888;0;1;10
+a1;E9C46A;2;1;0

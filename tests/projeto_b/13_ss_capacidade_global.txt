@@ -1,0 +1,26 @@
+# TESTE [10.1]: capacidade GLOBAL do servidor com N CPUs. E o exemplo do
+# professor no Discord (26/11 e 03/12), tempos x2:
+#   SS com capacidade 5 e periodo 10; A1 e A2 (duracao 3) chegam juntas
+#   em 5, com 2 CPUs. "A capacidade do SS se esgota 2,5 u.t. depois que A1
+#   e A2 iniciaram. Consequentemente, ambas nao terminam e tem que esperar
+#   o tempo de renovacao" (em 15).
+# A capacidade e POR servidor e pode ser consumida em varias CPUs ao
+# mesmo tempo (professor 03/12, vale para todo tipo de servidor). Com 1
+# tick = 0,5 u.t. (x2, o "meio tick" que o professor citou) o exemplo
+# sai exato, sem capacidade fracionada:
+#   SS01 C10 P20; A1 e A2 C6 chegam em 10.
+# Intervalo ativo (regra do Vinicius, confirmada pelo exemplo): comeca
+# com aperiodica pendente e capacidade > 0; acaba quando elas acabam ou a
+# capacidade zera; reposicao = inicio do intervalo + periodo do SS.
+# Teste de escalonabilidade: SS = 10/20 = 0,5 <= limite RM x 2 CPUs.
+# ESPERADO, RM, 2 CPUs:
+#   ticks 10-14: A1 numa CPU e A2 na outra, as duas dentro do SS01;
+#                a capacidade cai 2 por tick: 10 -> 0 no fim do tick 14
+#   ticks 15-29: A1 e A2 esperam (falta 1 tick a cada uma); CPUs livres
+#   tick 30    : reposicao (10 + 20) de 10; A1 e A2 executam e terminam
+#   tick 50    : reposicao (30 + 20) dos 2 gastos no tick 30
+# Nenhuma aperiodica executa sem capacidade (professor 03/12).
+RM;0;2
+SS01;888888;0;10;20
+A1;2A9D8F;10;6;0
+A2;E63946;10;6;0

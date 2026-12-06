@@ -62,6 +62,29 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
 erro_01_lista_eventos.txt   observado: recusado com 2 erros (linhas 8 e 9:
                             "x" e "-3" nao sao instantes)
 
+SERVIDORES (kanban 7, da Ana): "esperado" vem do livro ou do professor e
+vale de criterio de pronto do grupo 7. Ate o 7.1 o id do servidor nao e
+reconhecido e a linha vira tarefa comum, por isso o "observado" de hoje
+(06/12) e outro. Anotar o observado de novo quando o grupo 7 entrar.
+
+09_bs_fig2_14.txt           esperado (livro x2): A 0-7, B 8-19, A 20-27,
+                            B 28-31, C 32-33, D 34-35, CPU livre 36-39
+                            observado (06/12, sem 7.1): tick 376, 1 aviso
+
+13_ss_capacidade_global.txt esperado (professor 26/11 e 03/12, x2): SS01
+                            atende A1 e A2 juntas em 2 CPUs nos ticks
+                            10-14; capacidade zera; as duas esperam a
+                            reposicao no tick 30 e terminam nele
+                            observado (06/12, sem 7.1): tick 190, 1 aviso
+
+15_id_servidor_invalido.txt esperado: carrega com 3 avisos (BSx e PS viram
+                            tarefa comum; DS03 com periodo 0 e ignorado);
+                            ss04 atende a1. Substitui o erro_02 planejado:
+                            id fora do padrao nao recusa o arquivo (req.
+                            3.3.7), como nas listas de eventos. Confirmar
+                            com a Ana no 7.1
+                            observado (06/12, sem 7.1): tick 93, 1 aviso
+
 Regra das listas (o enunciado so define "instante01,instante02,..."):
 um arquivo nesse formato nunca e recusado (req. 3.3.7). Fora de ordem e
 ordenada com aviso; virgula sobrando e ignorada; lista vazia ou intervalo
@@ -74,10 +97,14 @@ A FAZER (kanban 10) -- esqueleto, arquivos ainda nao criados
 Nao ha .txt vazio de proposito: um arquivo so com cabecalho e recusado.
 Tempos das figuras multiplicados por 2 (o livro usa meia unidade).
 
-09_bs_fig2_14.txt           [10.1] Background Server, figura 2.14
 10_ps_fig2_15.txt           [10.1] Polling Server, figura 2.15
 11_ds_fig2_16.txt           [10.1] Deferrable Server, figura 2.16
 12_ss_fig2_17.txt           [10.1] Sporadic Server, figura 2.17
-13_varios_servidores.txt    [10.1] varios servidores, N CPUs; dois nunca
-                            atendem a mesma tarefa (req. B 2.2)
-erro_02_id_servidor.txt     [10.2] id de servidor invalido (ex. "BSx")
+                            Os tres esperam a decisao do teste de
+                            escalonabilidade: so por U, o teste recusa
+                            uma tarefa nos exemplos do livro (PS: U = 1,0
+                            > 0,780; DS: eq. [19]; SS: 0,879 > 0,780)
+16_varios_servidores.txt    [10.1] dois servidores, N CPUs; dois nunca
+                            atendem a mesma tarefa (req. B 2.2). Espera a
+                            politica da Ana (quantas aperiodicas um
+                            servidor pega de uma vez)
