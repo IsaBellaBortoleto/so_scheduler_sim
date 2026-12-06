@@ -171,6 +171,11 @@
       #man-tabela tbody tr:hover {
         background: none;
       }
+      /* No modo manual a dica vai para a linha #man-dica, abaixo da tabela:
+       * a flutuante seria cortada pela rolagem (.man-rolagem). */
+      #man-tabela th[data-dica]:hover::after {
+        content: none;
+      }
       #man-tabela input {
         width: 100%;
         min-width: 56px;
@@ -309,10 +314,37 @@
         color: var(--cor-aviso);
       }
 
-      /* Teste de escalonabilidade com U acima do limite (só depois de
-       * trocar algoritmo ou CPUs): mesma cor dos avisos. */
-      #escalonabilidade.acima-do-limite {
+      /* [8.7] Painel do teste de escalonabilidade: rótulo à esquerda, valor
+       * à direita; números com largura fixa para U e limite alinharem. */
+      #esc-valores {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 2px 12px;
+        margin: 6px 0;
+        font-variant-numeric: tabular-nums;
+      }
+      #esc-valores dt {
+        color: var(--cor-texto-fraco);
+      }
+      #esc-valores dd {
+        margin: 0;
+      }
+      #esc-medidor {
+        width: 100%;
+      }
+      #esc-contexto {
+        margin: 0;
+        color: var(--cor-texto-fraco);
+      }
+      /* Recusadas e U acima do limite (só depois de trocar algoritmo ou
+       * CPUs): mesma cor dos avisos. */
+      #esc-recusadas.com-recusa,
+      #esc-alerta,
+      #painel-escalonabilidade.acima-do-limite #esc-u {
         color: var(--cor-aviso);
+      }
+      #esc-alerta {
+        margin: 6px 0 0;
       }
 
       /* Gantt e painel lateral lado a lado. */
@@ -352,7 +384,7 @@
       /* Coluna da direita com largura fixa (flex-shrink: 0 = não encolhe), com
  * os painéis empilhados: CPUs, edição, tarefas, último evento. */
       #painel-lateral {
-        width: 380px;
+        width: 420px; /* cabe a tabela de tarefas (10 colunas) sem vazar */
         flex-shrink: 0;
         display: flex;
         flex-direction: column;
@@ -382,6 +414,12 @@
       th {
         color: var(--cor-texto-fraco);
         font-weight: 500;
+      }
+      /* Títulos curtos numa linha só ("Ci rest." não quebra): a tabela de
+       * tarefas tem 10 colunas e precisa caber no painel lateral. Sem
+       * overflow-x na tabela, que cortaria as dicas dos títulos. */
+      #tabela-tarefas th {
+        white-space: nowrap;
       }
       /* Título com explicação (atributo data-dica): sublinhado pontilhado e cursor
  * de ajuda, o sinal comum de "passe o mouse aqui para ver o que é".
@@ -654,8 +692,8 @@
         <table id="man-tabela">
           <thead>
             <tr>
-              <th>id</th>
-              <th>cor</th>
+              <th data-dica="nome único da tarefa. Servidor: comece com BS, PS, DS ou SS e um número (ex. PS01); duração = capacidade Cs, período = Ps (req. B 2)">id</th>
+              <th data-dica="cor da tarefa no gráfico de Gantt">cor</th>
               <th data-dica="tick em que a tarefa entra no sistema">ingresso</th>
               <th data-dica="Ci: ticks de CPU de cada execução">duração</th>
               <th data-dica="Pi: uma chegada a cada Pi ticks; 0 = aperiódica; negativo = esporádica (|Pi| = intervalo mínimo)">período</th>
@@ -667,6 +705,11 @@
           <tbody></tbody>
         </table>
       </div>
+      <!-- Dica da coluna em foco (ou do título sob o mouse). Fica FORA da
+           área de rolagem: lá dentro a dica flutuante era cortada quando havia
+           poucas tarefas. Sem foco, mostra a dica do id (como declarar um
+           servidor). Preenchida por mostrarDicaManual. -->
+      <p id="man-dica" class="dlg-ajuda" aria-live="polite"></p>
       <button id="btn-man-tarefa">+ tarefa</button>
 
       <!-- O texto que vai para o C. As mensagens de erro citam a linha DESTE
@@ -729,6 +772,28 @@
             <tbody></tbody>
           </table>
         </section>
+        <!-- [8.7] Resultado do teste de escalonabilidade (req. B 3), num painel
+             próprio: U, limite e tarefas recusadas, lidos de
+             "escalonabilidade" no JSON (atualizarTabelaTarefas). Fica perto
+             das CPUs porque o limite depende delas. Escondido sem arquivo. -->
+        <section id="painel-escalonabilidade" hidden>
+          <h2>escalonabilidade</h2>
+          <p id="esc-contexto"></p>
+          <dl id="esc-valores">
+            <dt class="esc-com-teste">U</dt>
+            <dd id="esc-u" class="esc-com-teste"></dd>
+            <dt class="esc-com-teste">limite</dt>
+            <dd id="esc-limite" class="esc-com-teste"></dd>
+            <dt>recusadas</dt>
+            <dd id="esc-recusadas"></dd>
+          </dl>
+          <!-- <meter> do próprio navegador: U em relação ao limite. -->
+          <meter id="esc-medidor" class="esc-com-teste" min="0"></meter>
+          <p id="esc-alerta" hidden>
+            Acima do limite: a troca de algoritmo ou de CPUs não refaz o
+            teste, e prazos podem ser perdidos.
+          </p>
+        </section>
         <!-- Painel de edicao ANTES da tabela de tarefas: com ~190 tarefas a
          tabela fica longa, e embaixo dela o painel sairia da tela. -->
         <section id="painel-inspetor" hidden>
@@ -762,10 +827,6 @@
                o arquivo tem servidor; sem servidor elas concorrem direto
                com as periodicas (atualizarTabelaTarefas). -->
           <p id="fila-aperiodicas" hidden></p>
-          <!-- [8.7] Resultado do teste de escalonabilidade (req. B 3): U,
-               limite e tarefas recusadas, lidos de "escalonabilidade" no
-               JSON (atualizarTabelaTarefas). Escondido sem arquivo. -->
-          <p id="escalonabilidade" hidden></p>
           <table id="tabela-tarefas">
             <thead>
               <tr>
@@ -812,7 +873,7 @@
                   próx.
                 </th>
                 <th data-dica="execuções (instâncias) já concluídas">
-                  concluídas
+                  concl.
                 </th>
               </tr>
             </thead>
@@ -1348,6 +1409,15 @@
           $("#man-previa").textContent = textoDaConfiguracao();
         }
 
+        /* Mostra em #man-dica a dica (data-dica) do título da coluna da
+         * célula 'cel', ou a do id se não houver. Um só ouvinte na tabela
+         * (delegação): serve para as linhas que desenharManual recria. */
+        function mostrarDicaManual(cel) {
+          const titulos = $("#man-tabela thead tr").children;
+          const th = (cel && titulos[cel.cellIndex]?.dataset.dica) ? titulos[cel.cellIndex] : titulos[0];
+          $("#man-dica").textContent = th.textContent.trim() + " — " + th.dataset.dica;
+        }
+
         /* Redesenha a tabela de tarefas a partir de 'manual.tarefas'. Só é
          * chamada ao abrir e ao adicionar/remover uma linha: enquanto o
          * usuário digita, os campos NÃO são recriados (ele perderia o foco);
@@ -1424,6 +1494,7 @@
           }
           $("#man-erros").innerHTML = "";
           desenharManual();
+          mostrarDicaManual(null);
           $("#dlg-manual").showModal();
         }
 
@@ -1583,27 +1654,35 @@
            * ou recusou as tarefas (sim_escalonabilidade, kernel.c); aqui só
            * se escreve. Vírgula decimal, como no resto do texto em português. */
           const esc = estado.escalonabilidade;
-          const painelEsc = $("#escalonabilidade");
+          const painelEsc = $("#painel-escalonabilidade");
           const num = (x) => x.toFixed(3).replace(".", ",");
           const acima = esc.testado && esc.u > esc.limite;
-          let texto;
-          if (!esc.testado) {
-            texto = estado.algoritmo + " não tem teste de escalonabilidade " +
-                    "conhecido: as tarefas foram aceitas sem teste (U = " + num(esc.u) + ").";
-          } else {
-            texto = "escalonabilidade (" + estado.algoritmo + ", " + estado.ncpus +
-                    (estado.ncpus === 1 ? " CPU" : " CPUs") + "): U = " + num(esc.u) +
-                    (acima ? " > " : " ≤ ") + "limite " + num(esc.limite);
-            /* Só acontece depois de trocar algoritmo ou CPUs, que não testam
-             * de novo (kernel.c): avisa que prazos podem ser perdidos. */
-            if (acima)
-              texto += ". Acima do limite: a troca de algoritmo ou de CPUs não " +
-                       "refaz o teste, e prazos podem ser perdidos.";
+          const cpus = estado.ncpus + (estado.ncpus === 1 ? " CPU" : " CPUs");
+          $("#esc-contexto").textContent = esc.testado
+            ? estado.algoritmo + " · " + cpus
+            : estado.algoritmo + " não tem teste de escalonabilidade conhecido: " +
+              "as tarefas foram aceitas sem teste (U = " + num(esc.u) + ").";
+          /* U, limite e o medidor só fazem sentido com teste (sem teste o
+           * limite vem null no JSON). */
+          for (const el of painelEsc.querySelectorAll(".esc-com-teste"))
+            el.hidden = !esc.testado;
+          if (esc.testado) {
+            $("#esc-u").textContent = num(esc.u) + (acima ? " > limite" : "");
+            $("#esc-limite").textContent = num(esc.limite);
+            const medidor = $("#esc-medidor");
+            medidor.max = esc.limite;
+            medidor.value = esc.u;
+            /* Amarelo (cor do próprio <meter>) a partir de 90% do limite. */
+            medidor.optimum = 0;
+            medidor.high = esc.limite * 0.9;
+            medidor.title = "U / limite = " + Math.round((esc.u / esc.limite) * 100) + "%";
           }
-          texto += esc.recusadas.length
-            ? " Recusadas: " + esc.recusadas.join(", ") + "."
-            : " Nenhuma tarefa recusada.";
-          painelEsc.textContent = texto;
+          const recusadas = $("#esc-recusadas");
+          recusadas.textContent = esc.recusadas.length ? esc.recusadas.join(", ") : "nenhuma";
+          recusadas.classList.toggle("com-recusa", esc.recusadas.length > 0);
+          /* Só acontece depois de trocar algoritmo ou CPUs, que não testam
+           * de novo (kernel.c): avisa que prazos podem ser perdidos. */
+          $("#esc-alerta").hidden = !acima;
           painelEsc.classList.toggle("acima-do-limite", acima);
           painelEsc.hidden = !estado.carregado;
         }
@@ -1721,6 +1800,14 @@
         );
         $("#btn-modo-manual").addEventListener("click", abrirModoManual);
         $("#btn-man-tarefa").addEventListener("click", aoAdicionarTarefaManual);
+        /* Dica do modo manual: a coluna do campo em foco (teclado) ou do
+         * título/célula sob o mouse; ao sair com o mouse, volta à do foco. */
+        const manTabela = $("#man-tabela");
+        manTabela.addEventListener("focusin", (ev) => mostrarDicaManual(ev.target.closest("td, th")));
+        manTabela.addEventListener("mouseover", (ev) => mostrarDicaManual(ev.target.closest("td, th")));
+        manTabela.addEventListener("mouseleave", () =>
+          mostrarDicaManual(manTabela.contains(document.activeElement)
+            ? document.activeElement.closest("td") : null));
         $("#btn-man-carregar").addEventListener("click", aoCarregarManual);
         /* Os três parâmetros do sistema também mudam a prévia na hora. */
         for (const id of ["#man-algoritmo", "#man-quantum", "#man-cpus"])
