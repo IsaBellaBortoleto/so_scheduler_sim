@@ -43,7 +43,8 @@ void sim_liberar(Simulacao *s);
 /* [6.4] Fila de aperiódicas (req. B 1.1 e 2.2): escreve em fila[] os índices
  * das aperiódicas/esporádicas PRONTAS, em ordem de chegada, e devolve
  * quantas são. fila[] precisa caber e->ntarefas índices. Quem consome é o
- * servidor (seção 7); a página mostra (6.6). */
+ * servidor (seção 7); a página mostra (6.6). Sem servidor no arquivo
+ * devolve 0: elas concorrem direto, na fila de prontos (professor 26/11). */
 int sim_fila_aperiodicas(const Estado *e, int *fila);
 
 /* [8.7] Resultado do teste de escalonabilidade (req. B 3) para o estado 'e',

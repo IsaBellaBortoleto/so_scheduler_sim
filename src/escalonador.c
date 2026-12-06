@@ -16,8 +16,10 @@
  * ==========================================================================*/
 #include "escalonador.h"
 #include "config.h" /* str_igual_ci, trim, str_maiuscula */
+#include <limits.h> /* LONG_MAX */
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h> /* labs */
 #include <string.h>
 
 /* --------------------------- tabela de algoritmos ------------------------ */
@@ -55,7 +57,7 @@ const Escalonador *escalonador_buscar(const char *nome)
 
 /* Campos do TCB que um critério pode usar, pelo nome que o usuário escreve.
  * Todos são int. 'desloc' é a posição do campo dentro do TCB (offsetof):
- * assim um critério guarda só o índice desta tabela, e valor_campo lê o
+ * assim um critério guarda só o índice desta tabela, e valor_em lê o
  * campo certo sem um switch por algoritmo. Campo novo = uma linha aqui. */
 static const struct { const char *nome; size_t desloc; } campos[] = {
     {"periodo",       offsetof(TCB, periodo)},
@@ -68,10 +70,26 @@ static const struct { const char *nome; size_t desloc; } campos[] = {
 };
 #define N_CAMPOS ((int)(sizeof campos / sizeof campos[0]))
 
-/* Valor do campo de índice 'campo' na tarefa 't'. */
-static long valor_campo(const TCB *t, int campo)
+/* Valor do campo na posição 'desloc' (offsetof) da tarefa 't'.
+ * Sem servidor no arquivo, aperiódica e esporádica concorrem direto com as
+ * periódicas (professor 26/11). Lidos crus, alguns campos delas mentem:
+ *   esporádica  "periodo" negativo ganharia de todas no RM: vale |P|, como
+ *               periódica de período mínimo (é a mesma conta do teste de
+ *               escalonabilidade, C/|P|, que a protege).
+ *   aperiódica  sem prazo (0 = soft), "prazo" e "deadline_abs" a fariam a
+ *               mais urgente: valem LONG_MAX (sem prazo = prazo infinito).
+ *               Só decide entre aperiódicas: contra as outras ela já perde
+ *               antes (comparar_sem_sorteio). */
+static long valor_em(const TCB *t, size_t desloc)
 {
-    return *(const int *)((const char *)t + campos[campo].desloc);
+    long v = *(const int *)((const char *)t + desloc);
+
+    if (t->tipo == TIPO_ESPORADICA && desloc == offsetof(TCB, periodo))
+        return labs(v);
+    if (t->tipo == TIPO_APERIODICA && t->prazo <= 0 &&
+        (desloc == offsetof(TCB, prazo) || desloc == offsetof(TCB, deadline_abs)))
+        return LONG_MAX;
+    return v;
 }
 
 /* ------------------------ algoritmos nativos (req. 4) -------------------- */
@@ -169,11 +187,23 @@ static int comparar_sem_sorteio(const Escalonador *esc, const TCB *a, const TCB 
     if (!esc->preemptivo && ea != eb)
         return (ea > eb) ? -1 : 1;
 
+    /* Aperiódica (sem servidor, professor 26/11) perde de qualquer outra
+     * tarefa, em qualquer algoritmo: só usa a CPU que sobra. Assim ela não
+     * interfere nas periódicas (req. B 1.1) e o teste de escalonabilidade,
+     * que não a conta (não tem período), continua valendo (req. B 3).
+     * Com prazo, o prazo dela conta e, se estourar, recebe o X. Entre
+     * aperiódicas valem os critérios abaixo: sem prazo, ordem de chegada
+     * (FIFO); com prazo, o algoritmo decide (EDF: o mais próximo), como na
+     * política do professor para a fila do servidor. */
+    int apa = (a->tipo == TIPO_APERIODICA), apb = (b->tipo == TIPO_APERIODICA);
+    if (apa != apb)
+        return apa ? 1 : -1;
+
     /* (0) o algoritmo: o primeiro campo diferente decide. */
     for (int i = 0; i < esc->n_criterios; i++)
     {
-        long va = valor_campo(a, esc->criterios[i].campo);
-        long vb = valor_campo(b, esc->criterios[i].campo);
+        long va = valor_em(a, campos[esc->criterios[i].campo].desloc);
+        long vb = valor_em(b, campos[esc->criterios[i].campo].desloc);
         if (va != vb)
         {
             int a_ganha = esc->criterios[i].maior_ganha ? (va > vb) : (va < vb);
@@ -184,8 +214,9 @@ static int comparar_sem_sorteio(const Escalonador *esc, const TCB *a, const TCB 
     if (ea != eb)
         return (ea > eb) ? -1 : 1; // (1) quem já executava: evita troca de contexto
 
-    if (a->prazo != b->prazo)
-        return (a->prazo < b->prazo) ? -1 : 1; // (2) menor prazo
+    long pa = valor_em(a, offsetof(TCB, prazo)), pb = valor_em(b, offsetof(TCB, prazo));
+    if (pa != pb)
+        return (pa < pb) ? -1 : 1; // (2) menor prazo (aperiódica sem prazo: por último)
 
     if (a->ingresso != b->ingresso)
         return (a->ingresso < b->ingresso) ? -1 : 1; // (3) quem chegou antes

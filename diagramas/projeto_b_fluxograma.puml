@@ -32,7 +32,7 @@ partition "Leitura de cada tarefa (config.c)" {
     elseif (periodo > 0?) then (sim)
       :tarefa PERIÓDICA\n(como no Projeto A);
     elseif (periodo = 0?) then (sim)
-      #Khaki:tarefa APERIÓDICA [6.1]\n(uma única ativação, no ingresso)\nhoje é IGNORADA com aviso: tirar [5.4];
+      #Khaki:tarefa APERIÓDICA [6.1]\n(uma única ativação, no ingresso);
     else (periodo < 0)
       #Khaki:tarefa ESPORÁDICA [6.2]\n|periodo| = intervalo mínimo\nlista_eventos = instantes de chegada\n(relativos ao ingresso);
       if (Duas chegadas mais próximas\nque o intervalo mínimo?) then (sim)
@@ -78,12 +78,12 @@ repeat
       :2. verificar_prazos(): marca prazo perdido;
       #Khaki:2b. Prazo também para aperiódica\ne esporádica [6.5];
       :3. ativar(): chegadas das periódicas = EVENTO;
-      #Khaki:3b. Chegada de aperiódica / esporádica:\nvai para a FILA GLOBAL DE APERIÓDICAS,\nnão para a fila de prontos [6.4] = EVENTO;
+      #Khaki:3b. Chegada de aperiódica / esporádica = EVENTO:\nCOM servidor: vai para a FILA GLOBAL DE APERIÓDICAS,\nnão para a fila de prontos [6.4];\nSEM servidor: vai para a fila de prontos (prof. 26/11);
       #Khaki:3c. Início de período de servidor:\nrecarga da capacidade conforme o tipo\n(ver diagrama projeto_b_servidores) [7.3-7.6];
       #Khaki:3d. Servidor com capacidade e sem tarefa\nRETIRA a 1ª da fila global; ela fica\ninacessível aos outros servidores [7.2][7.8];
       if (precisa_escalonar?\n(houve evento)) then (sim)
         :4. escalonar(): fila global, N CPUs,\ndesempate do req. 4.3;
-        #Khaki:Servidor disputa CPU como periódica\n(RM/EDF/...); BS só sem periódica pronta;\naperiódica NUNCA entra direto [7.3][7.7];
+        #Khaki:Servidor disputa CPU como periódica\n(RM/EDF/...); BS só sem periódica pronta [7.3][7.7];\nSEM servidor: esporádica como periódica de período |P|;\naperiódica perde de qualquer outra tarefa (req. B 1.1);
       else (não)
         :quem está na CPU continua;
       endif

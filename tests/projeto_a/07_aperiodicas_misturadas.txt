@@ -1,8 +1,10 @@
 # TESTE: tarefas aperiodicas misturadas com periodicas (req. B 1.2).
 # ESPERADO (Projeto B): carrega; as tarefas 3 (periodo 0) e 5 (periodo em
-# branco, com aviso) sao APERIODICAS: chegam, ficam na fila de aperiodicas
-# e, sem servidor, nao executam (outro aviso). A 3 recebe X no tick 9.
-# (No Projeto A as duas eram ignoradas.)
+# branco, com aviso) sao APERIODICAS. Sem servidor, concorrem direto com
+# as periodicas (outro aviso; professor 26/11), por ultimo: a 5 executa nos
+# ticks 2-3 e a 3 nos ticks 4-5, dentro do prazo (7). Sem perda de prazo.
+# (No Projeto A as duas eram ignoradas; ate 05/12 nao executavam e a 3
+# recebia X no tick 9.)
 RM;2;2
 1;E63946;0;2;6;6
 2;2A9D8F;0;3;9;9

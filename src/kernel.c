@@ -63,19 +63,15 @@ static int existe_servidor(const Estado *e);
 
 /* Devolve 1 se TODAS as tarefas estão EST_CONCLUIDA (com ntarefas==0 também:
  * nada pra simular). Usada por sim_iniciar/sim_avancar pra decidir
- * s->terminada. Sem servidor, aperiódica e esporádica nunca executam: não
- * entram na conta, senão a simulação só pararia no limite de ticks (o
- * parser já avisou que elas não executam).
+ * s->terminada. Vale para todos os tipos: com ou sem servidor, aperiódica
+ * e esporádica executam (sem servidor, concorrem direto com as periódicas,
+ * professor 26/11), então a simulação espera por elas também.
  * RECUSADA conta como terminada (nunca executa). */
 static int todas_concluidas(const Estado *e)
 {
-    int esperar_aperiodicas = existe_servidor(e);
-
     for (int i = 0; i < e->ntarefas; i++)
     {
         const TCB *t = &e->tarefas[i];
-        if (t->tipo != TIPO_PERIODICA && !esperar_aperiodicas)
-            continue;
         if (t->estado != EST_CONCLUIDA && t->estado != EST_RECUSADA)
             return 0;
     }
@@ -270,24 +266,22 @@ static int foi_a_ultima_execucao(const TCB *t)
     return t->proxima_ativacao == SEM_CHEGADA && t->pendentes == 0;
 }
 
-/* [6.4] Req. B 1.1: só periódicas disputam a CPU pela fila de prontos.
- * Aperiódicas e esporádicas ficam de fora, senão roubariam CPU das
- * periódicas e invalidariam o teste de escalonabilidade delas.
+/* [6.4] Quem disputa a CPU pela fila de prontos.
+ * COM servidor no arquivo (req. B 1.1): só as periódicas. Aperiódicas e
+ * esporádicas esperam na fila delas até um servidor pegar; senão roubariam
+ * CPU das periódicas e invalidariam o teste de escalonabilidade.
+ * SEM servidor (professor 26/11): elas concorrem DIRETO com as periódicas.
+ * A prioridade delas: valor_em (escalonador.c).
  * TODO [7.7]: TIPO_SERVIDOR também entra (o servidor É uma periódica), mas
- * só com capacidade > 0 e tarefa para atender (servidor_pode_executar).
- * TODO [prof 26/11]: SEM servidor no arquivo, aperiódica e esporádica
- * entram aqui também (concorrem direto com as periódicas). Para isso esta
- * função precisa receber o Estado (existe_servidor). */
-static int vai_para_fila_de_prontos(const TCB *t)
+ * só com capacidade > 0 e tarefa para atender (servidor_pode_executar). */
+static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
 {
-    return t->tipo == TIPO_PERIODICA;
+    return t->tipo == TIPO_PERIODICA || (t->tipo != TIPO_SERVIDOR && !existe_servidor(e));
 }
 
-/* Há algum servidor para executar aperiódicas? Sem servidor elas nunca
- * concluem, e por isso não seguram o fim da simulação (todas_concluidas).
- * Enquanto o parser não cria servidor ([7.1]) devolve sempre 0.
- * TODO [prof 26/11]: com a regra nova (sem servidor, concorrem direto),
- * todas_concluidas passa a esperar as aperiódicas SEMPRE. */
+/* Há algum servidor no arquivo? Decide se aperiódica e esporádica esperam
+ * na fila de aperiódicas (com servidor) ou concorrem direto (sem).
+ * Enquanto o parser não cria servidor ([7.1]) devolve sempre 0. */
 static int existe_servidor(const Estado *e)
 {
     for (int i = 0; i < e->ntarefas; i++)
@@ -615,11 +609,15 @@ static void servidor_consumir(Simulacao *s, int srv)
  * histórico de graça e não há nada para manter sincronizado. Quem o
  * servidor pegar vira EXECUTANDO e sai da fila sozinho: nenhum outro
  * servidor o vê (req. B 2.2). Empate na chegada: id_comparar, para o
- * resultado não depender da ordem do arquivo. */
+ * resultado não depender da ordem do arquivo.
+ * Sem servidor a fila não existe: elas estão na fila de prontos
+ * (vai_para_fila_de_prontos), e a resposta é 0. */
 int sim_fila_aperiodicas(const Estado *e, int *fila)
 {
     int n = 0;
 
+    if (!existe_servidor(e))
+        return 0;
     for (int i = 0; i < e->ntarefas; i++)
     {
         const TCB *t = &e->tarefas[i];
@@ -716,7 +714,7 @@ static void escalonar(Simulacao *s)
     for (int i = 0; i < e->ntarefas; i++)
     {
         if ((e->tarefas[i].estado == EST_PRONTA || e->tarefas[i].estado == EST_EXECUTANDO) &&
-            vai_para_fila_de_prontos(&e->tarefas[i]))
+            vai_para_fila_de_prontos(e, &e->tarefas[i]))
         {
             candidatos[n_candidatos] = i;
             n_candidatos++;

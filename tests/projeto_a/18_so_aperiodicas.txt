@@ -1,0 +1,10 @@
+# TESTE: arquivo so com tarefas aperiodicas (periodo 0) e nenhum servidor.
+# Ate 05/12 era recusado ("nenhuma tarefa periodica para simular"). Com a
+# regra do professor (26/11), sem servidor elas concorrem direto com as
+# periodicas, entao o arquivo e simulavel; recusa-lo seria recusar arquivo
+# valido (req. 3.3.7).
+# ESPERADO: 1 aviso (nenhum servidor). 2 CPUs: a 1 nos ticks 0-1 e a 2 nos
+# ticks 0-2, cada uma numa CPU; dentro dos prazos (6 e 9); fim no tick 3.
+RM;2;2
+1;E63946;0;2;0;6
+2;2A9D8F;0;3;0;9

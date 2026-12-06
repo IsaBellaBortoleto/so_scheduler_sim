@@ -3,8 +3,9 @@
 # ESPERADO: carrega; avisos:
 #   e1 fora de ordem (10,0,5): usada em ordem crescente, chega em 0, 5, 10
 #   e3 sem nenhuma ocorrencia: ignorada
-#   nenhum servidor
+#   nenhum servidor (elas concorrem direto com a periodica)
 # e2 tem virgulas sobrando (",,", "," no fim): ignoradas, chega em 0 e 6.
+# Executam: e1 nos ticks 1, 5 e 10; e2 nos ticks 2 e 6. Sem perda de prazo.
 RM;0;1
 1;E63946;0;1;4;4
 e1;2A9D8F;0;1;-5;;10,0,5

@@ -2,28 +2,32 @@ ARQUIVOS DE TESTE DO PROJETO B
 ==============================
 
 Secao 6 do kanban: tarefas aperiodicas (periodo 0) e esporadicas (periodo
-negativo). Ainda NAO ha servidor (secao 7): elas chegam, esperam na fila
-de aperiodicas e nao executam (req. B 1.1). Por isso a simulacao termina
-quando as periodicas terminam.
+negativo). Ainda NAO ha servidor (secao 7). Sem servidor no arquivo elas
+concorrem DIRETO com as periodicas (professor, 26/11): a esporadica como
+periodica de periodo |P|, a aperiodica por ultimo. Com servidor, esperam
+na fila de aperiodicas ate ele pegar (req. B 1.1).
 
 Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
 "Observado" = resultado de "executar tudo" em 23/11/2026.
 
-01_aperiodica.txt           observado: tick 37; 1 aviso (nenhum servidor);
-                            a1 sem prazo nunca recebe X; a2 recebe X no
-                            tick 11
+01_aperiodica.txt           observado (05/12): tick 37; 1 aviso (nenhum
+                            servidor); a1 executa nos ticks 3 e 5, a2 no 6;
+                            nenhum prazo perdido. (Ate 05/12 elas nao
+                            executavam e a2 recebia X no tick 11.)
 
-02_esporadica.txt           observado: tick 37; 1 aviso; e1 chega em 10,
-                            15 e 22 (ingresso 10 + 0,5,12); X nos ticks
-                            15, 20 e 27
+02_esporadica.txt           observado (05/12): tick 37; 1 aviso; e1 chega
+                            em 10, 15 e 22 (ingresso 10 + 0,5,12) e
+                            executa na chegada; nenhum prazo perdido
 
 03_esporadica_intervalo_violado.txt
-                            observado: tick 37; 2 avisos (e1 ignorada,
-                            linha 10; nenhum servidor); e2 carrega
+                            observado (05/12): tick 37; 2 avisos (e1
+                            ignorada, linha 10; nenhum servidor); e2
+                            carrega e executa nos ticks 1, 5 e 10
 
-04_lista_tolerada.txt       observado: tick 37; 3 avisos (e1 fora de ordem,
-                            ordenada; e3 sem ocorrencia, ignorada; nenhum
-                            servidor); e2 com virgulas sobrando carrega
+04_lista_tolerada.txt       observado (05/12): tick 37; 3 avisos (e1 fora
+                            de ordem, ordenada; e3 sem ocorrencia,
+                            ignorada; nenhum servidor); e2 com virgulas
+                            sobrando carrega; nenhum prazo perdido
 
 05_passa_no_teste_e_perde_prazo_edf.txt
                             observado (05/12): EDF, 2 CPUs, U = 1,309 <= 2,
@@ -49,6 +53,12 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
                             t3 nunca executa; nenhum prazo perdido; fim
                             no tick 39
 
+14_sem_servidor.txt         observado (05/12): RM, 1 CPU; 1 aviso (nenhum
+                            servidor); e1 (|P| 4) ganha da periodica 1
+                            (periodo 6) e a aperiodica a1 fica por ultimo
+                            (ticks 3 e 5, depois da 2a e1 no 4); nenhum
+                            prazo perdido; fim no tick 56
+
 erro_01_lista_eventos.txt   observado: recusado com 2 erros (linhas 8 e 9:
                             "x" e "-3" nao sao instantes)
 
@@ -70,7 +80,4 @@ Tempos das figuras multiplicados por 2 (o livro usa meia unidade).
 12_ss_fig2_17.txt           [10.1] Sporadic Server, figura 2.17
 13_varios_servidores.txt    [10.1] varios servidores, N CPUs; dois nunca
                             atendem a mesma tarefa (req. B 2.2)
-14_sem_servidor.txt         [10.3] professor 26/11: sem servidor, as
-                            aperiodicas concorrem DIRETO com as periodicas
-                            (muda o "observado" de 01 a 04 acima)
 erro_02_id_servidor.txt     [10.2] id de servidor invalido (ex. "BSx")

@@ -783,15 +783,12 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
     }
     else if (valido)
     {
-        /* Aperiódica e esporádica só executam DENTRO de um servidor (req.
-         * B 1.1). Sem periódica nenhuma não há o que escalonar: continua
-         * sendo erro, como no Projeto A. Com aperiódicas e nenhum servidor,
-         * elas chegam e esperam para sempre na fila: o usuário é avisado.
-         * TODO [prof 26/11]: sem servidor elas concorrem DIRETO com as
-         * periódicas. Trocar o aviso abaixo por "concorrem direto com as
-         * periodicas" e repensar o erro de "nenhuma periodica": um arquivo
-         * só de aperiódicas passa a ser simulável, e recusá-lo seria
-         * recusar arquivo válido (req. 3.3.7). */
+        /* Com servidor, aperiódica e esporádica executam DENTRO dele (req.
+         * B 1.1). Sem servidor, concorrem DIRETO com as periódicas
+         * (professor 26/11): o usuário é avisado, porque o enunciado fala
+         * em servidor. Por isso um arquivo só de aperiódicas também é
+         * simulável, e recusá-lo seria recusar arquivo válido (req. 3.3.7);
+         * erro só sem tarefa nenhuma. */
         int periodicas = 0, aperiodicas = 0, servidores = 0;
 
         for (int i = 0; i < e->ntarefas; i++)
@@ -804,14 +801,14 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
             else
                 aperiodicas++;
         }
-        if (periodicas == 0)
+        if (periodicas + aperiodicas == 0)
         {
-            diag_erro(d, "nenhuma tarefa periodica para simular");
+            diag_erro(d, "nenhuma tarefa para simular");
             valido = 0;
         }
         else if (aperiodicas > 0 && servidores == 0)
             diag_aviso(d, "%d tarefa(s) aperiodica(s)/esporadica(s) e nenhum servidor "
-                          "(BS, PS, DS, SS): elas chegam, mas nao executam",
+                          "(BS, PS, DS, SS): elas concorrem direto com as periodicas",
                        aperiodicas);
     }
 

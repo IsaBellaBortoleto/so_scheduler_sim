@@ -12,7 +12,8 @@ RM;2;2
 3;F4A261;0;2;12;10
 4;457B9D;4;1;8;8;
 
-# A linha abaixo e uma tarefa APERIODICA (periodo = 0). No Projeto B ela
-# chega no tick 3 e espera na fila de aperiodicas: so um servidor a executa
-# (req. B 1.1). No Projeto A ela era ignorada com aviso.
+# A linha abaixo e uma tarefa APERIODICA (periodo = 0). No Projeto B, sem
+# servidor no arquivo, ela concorre direto com as periodicas (professor
+# 26/11): chega no tick 3 e executa nos ticks 3 e 4. No Projeto A ela era
+# ignorada com aviso.
 5;9B5DE5;3;2;0;7

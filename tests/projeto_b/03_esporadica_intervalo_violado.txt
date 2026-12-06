@@ -4,7 +4,8 @@
 #   linha 10: tarefa "e1" esporadica ignorada: ocorrencias em 5 e 8 estao
 #   a 3 ticks; o intervalo minimo e 5
 # mais o aviso de nenhum servidor. e2 esta exatamente no minimo (0,5,10):
-# carrega, e perde o prazo (5) esperando na fila: X no tick 5.
+# carrega e concorre direto (professor 26/11) com periodo 5, depois da 1
+# (periodo 4): executa nos ticks 1, 5 e 10. Nenhum prazo perdido.
 RM;0;1
 1;E63946;0;1;4;4
 e1;2A9D8F;0;1;-5;;0,5,8

@@ -62,12 +62,13 @@ ARQUIVOS QUE DEVEM CARREGAR
                             tick 111
 
 07_aperiodicas_misturadas.txt
-                            observado (Projeto B, 23/11): 2 avisos
+                            observado (Projeto B, 05/12): 2 avisos
                             (periodo em branco; nenhum servidor). As
-                            tarefas 3 e 5 agora sao aperiodicas: chegam,
-                            ficam na fila e nao executam; a 3 (prazo 7)
-                            recebe X no tick 9. Termina no tick 84, como
-                            antes. (Projeto A: as duas eram ignoradas.)
+                            tarefas 3 e 5 sao aperiodicas e, sem servidor,
+                            concorrem direto (professor 26/11), por
+                            ultimo: a 5 nos ticks 2-3, a 3 nos ticks 4-5;
+                            nenhum prazo perdido. Termina no tick 84.
+                            (Projeto A: as duas eram ignoradas.)
 
 08_formato_variado.txt      BOM, CRLF, "edf" em minusculas, ';' final
                             opcional, espacos, linhas em branco
@@ -142,12 +143,19 @@ ARQUIVOS QUE DEVEM CARREGAR
                             com 1 CPU); termina no tick 775. A confirmar
                             com o professor (o caso e dele).
 
+18_so_aperiodicas.txt       so aperiodicas, sem servidor (era o
+                            erro_07_so_aperiodicas ate 05/12): agora
+                            carrega, porque elas concorrem direto
+                            (professor 26/11) e recusar seria recusar
+                            arquivo valido (req. 3.3.7). Observado: 1
+                            aviso (nenhum servidor); fim no tick 3
+
 
 ARQUIVOS FEITOS PARA FALHAR (devem ser recusados com mensagem clara)
 --------------------------------------------------------------------
 
 erro_01_vazio.txt                "arquivo vazio"
-erro_02_so_cabecalho.txt         "nenhuma tarefa periodica para simular"
+erro_02_so_cabecalho.txt         "nenhuma tarefa para simular"
 erro_03_algoritmo_inexistente.txt
                                  'algoritmo "XYZ" nao existe (disponiveis: RM, EDF).
                                  Para usa-lo, adicione-o em "novo algoritmo" e
@@ -158,9 +166,6 @@ erro_05_campos_invalidos.txt     os 3 erros de uma vez, cada um com a linha,
                                  e 1 aviso (a esporadica sem lista, linha 7;
                                  no Projeto A o periodo negativo era o 4o erro)
 erro_06_id_repetido.txt          'linha 4: id "1" repetido (ja usado por "1")'
-erro_07_so_aperiodicas.txt       erro "nenhuma tarefa periodica para
-                                 simular" (aperiodica so executa por
-                                 servidor, que tambem e periodica)
 erro_08_binario.txt              3000 bytes aleatorios (o "arquivo que nao e
                                  texto"): "o arquivo escolhido nao e um
                                  arquivo de texto; escolha o .txt de

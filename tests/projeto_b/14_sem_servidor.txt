@@ -1,0 +1,14 @@
+# TESTE: aperiodicas e esporadicas SEM servidor concorrem DIRETO com as
+# periodicas (professor, 26/11). Prioridade (escalonador.c):
+#   esporadica: como periodica de periodo |P|
+#   aperiodica: perde de qualquer outra tarefa, mesmo com prazo, para nao
+#               interferir nas periodicas (req. B 1.1)
+# RM, 1 CPU. U = 2/6 + 1/4 = 0,583 <= 0,828: o teste aceita as duas.
+# ESPERADO: 1 aviso (nenhum servidor); sem perda de prazo; fim no tick 56.
+#   tick 0: e1 (|P| 4 ganha da 1, periodo 6); ticks 1-2: 1
+#   ticks 3 e 5: a1 (chegou no 1, esperou a 1 terminar); tick 4: e1 de
+#   novo (2a ocorrencia), passando a frente da a1; a1 termina no tick 6.
+RM;0;1
+1;E63946;0;2;6
+e1;2A9D8F;0;1;-4;;0,4
+a1;F4A261;1;2;0

@@ -1166,8 +1166,18 @@ static void teste_estado_json(void)
     printf("autoteste: estado em JSON ... ok\n");
 }
 
+/* O parser ainda nao cria servidor [7.1]. Para testar o caso COM servidor,
+ * a tarefa 0 faz o papel dele: com um servidor no arquivo, aperiodica e
+ * esporadica esperam na fila delas (req. B 1.1). Ele mesmo nao executa:
+ * o servidor so entra na fila de prontos no [7.7].
+ * TODO [7.1]: trocar por um servidor de verdade no texto do arquivo. */
+static void fingir_servidor(Simulacao *s)
+{
+    s->atual.tarefas[0].tipo = TIPO_SERVIDOR;
+}
+
 /* Aperiodicas e esporadicas no nucleo (secao 6): chegadas, fila separada,
- * prazo, termino, retroceder e chegada manual. */
+ * prazo, retroceder e chegada manual. Sem servidor: teste_sem_servidor. */
 static void teste_aperiodicas(void)
 {
     Simulacao s;
@@ -1179,6 +1189,7 @@ static void teste_aperiodicas(void)
      * prazo. e1: esporadica criada em 2, |P| 5, instantes 0,5,12 -> chega
      * em 2, 7 e 14, prazo 5. */
     iniciar_de_texto(&s, "RM;0;1\n1;;0;1;4\na1;;3;2;0\ne1;;2;1;-5;;0,5,12");
+    fingir_servidor(&s);
     t = s.atual.tarefas;
     assert(t[2].proxima_ativacao == 2 && t[1].proxima_ativacao == 3);
 
@@ -1210,41 +1221,15 @@ static void teste_aperiodicas(void)
     assert(s.atual.tarefas[2].pendentes == 0 && s.atual.tarefas[2].prox_evento == 1);
     sim_avancar(&s);
 
-    /* A aperiodica sem prazo nunca e marcada. Sem servidor, aperiodica e
-     * esporadica nao seguram o fim: termina com a periodica (10 execucoes,
-     * a ultima chega no tick 36). */
-    sim_executar_tudo(&s);
-    t = s.atual.tarefas;
-    assert(s.terminada && s.atual.tick == 37 && t[0].estado == EST_CONCLUIDA);
-    assert(t[1].perdeu_prazo == 0 && t[1].estado == EST_PRONTA);
-    sim_liberar(&s);
-
-    /* TERMINO. Sem servidor (secao 7) nada executa uma aperiodica; aqui o
-     * teste faz o papel dele e poe a tarefa na CPU 1 a mao. Aperiodica:
-     * CONCLUIDA depois de 1 execucao. Esporadica: so depois da ULTIMA
-     * ocorrencia da lista. */
-    iniciar_de_texto(&s, "RM;0;2\n1;;0;1;4\na1;;0;1;0\ne1;;0;1;-3;;0,3");
-    t = s.atual.tarefas;
-    t[1].estado = EST_EXECUTANDO; t[1].cpu = 1; s.atual.cpus[1].tarefa = 1;
-    sim_avancar(&s);
-    t = s.atual.tarefas;
-    assert(t[1].estado == EST_CONCLUIDA && t[1].ativacoes == 1);
-    t[2].estado = EST_EXECUTANDO; t[2].cpu = 1; s.atual.cpus[1].tarefa = 2;
-    sim_avancar(&s);
-    t = s.atual.tarefas;
-    assert(t[2].estado == EST_INATIVA && t[2].ativacoes == 1); /* falta a de 3 */
-    sim_avancar(&s);
-    t = s.atual.tarefas;
-    assert(t[2].estado == EST_PRONTA && t[2].proxima_ativacao == SEM_CHEGADA);
-    t[2].estado = EST_EXECUTANDO; t[2].cpu = 1; s.atual.cpus[1].tarefa = 2;
-    sim_avancar(&s);
-    assert(s.atual.tarefas[2].estado == EST_CONCLUIDA);
+    /* A aperiodica sem prazo nunca e marcada. */
+    assert(s.atual.tarefas[1].perdeu_prazo == 0);
     sim_liberar(&s);
 
     /* CHEGADA MANUAL (INATIVA -> PRONTA). Aperiodica: consome a chegada
      * (nao chega de novo no ingresso). Esporadica: so se a ultima chegada
      * real foi ha >= |P| ticks; consome a proxima ocorrencia. */
     iniciar_de_texto(&s, "RM;0;1\n1;;0;1;4\na1;;3;1;0\ne1;;0;1;-5;;0,10");
+    fingir_servidor(&s); /* elas ficam na fila: so a chegada importa aqui */
     assert(sim_editar_tarefa(&s, "a1", "estado", "PRONTA", m, sizeof m));
     assert(s.atual.tarefas[1].proxima_ativacao == SEM_CHEGADA);
     while (s.atual.tick < 3)
@@ -1285,6 +1270,110 @@ static void teste_aperiodicas(void)
     sim_liberar(&s);
 
     printf("autoteste: aperiodicas e esporadicas ... ok\n");
+}
+
+/* Sem servidor: concorrem direto (professor 26/11). Prioridade
+ * (comparar_sem_sorteio e valor_em, escalonador.c): a esporadica como
+ * periodica de periodo |P|; a aperiodica perde de qualquer outra tarefa,
+ * em qualquer algoritmo, mesmo com prazo (req. B 1.1 e B 3). */
+static void teste_sem_servidor(void)
+{
+    Simulacao s;
+    TCB *t;
+    int fila[8];
+    char m[160];
+
+    /* SEM SERVIDOR, RM (professor 26/11): concorrem direto, sem fila
+     * propria. e1 vale como periodica de periodo |P| = 3 e ganha da 1
+     * (periodo 4); a aperiodica a1 fica por ultimo.
+     * U = 1/4 + 1/3 = 0,583 <= 0,828: o teste aceita as duas.
+     * Tick 0: e1; tick 1: 1; tick 2: a1. */
+    iniciar_de_texto(&s, "RM;0;1\n1;;0;1;4\ne1;;0;1;-3;;0\na1;;0;1;0");
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_EXECUTANDO && t[0].estado == EST_PRONTA);
+    assert(sim_fila_aperiodicas(&s.atual, fila) == 0);
+    sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_CONCLUIDA && t[0].estado == EST_EXECUTANDO);
+    assert(t[2].estado == EST_PRONTA);
+    sim_avancar(&s);
+    assert(s.atual.tarefas[2].estado == EST_EXECUTANDO);
+    sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[2].estado == EST_CONCLUIDA && t[2].ativacoes == 1);
+    /* O fim espera tambem por elas, e todas concluem. */
+    sim_executar_tudo(&s);
+    assert(s.terminada && s.atual.tarefas[0].estado == EST_CONCLUIDA);
+    sim_liberar(&s);
+
+    /* SEM SERVIDOR, EDF: a aperiodica perde da periodica MESMO com prazo
+     * menor (a2: deadline 3 < 4), senao interferiria nela (req. B 1.1).
+     * Entre aperiodicas, o prazo decide: a2 antes de a1 (sem prazo).
+     * Ticks 0-1: 1; tick 2: a2 (termina no 3, dentro do prazo); tick 3: a1. */
+    iniciar_de_texto(&s, "EDF;0;1\n1;;0;2;4\na1;;0;1;0\na2;;0;1;0;3");
+    assert(s.atual.tarefas[0].estado == EST_EXECUTANDO);
+    sim_avancar(&s); sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[0].estado != EST_EXECUTANDO && t[2].estado == EST_EXECUTANDO);
+    sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[2].estado == EST_CONCLUIDA && t[2].perdeu_prazo == 0);
+    assert(t[1].estado == EST_EXECUTANDO);
+    sim_liberar(&s);
+
+    /* SEM SERVIDOR, EDF com U = 1: o teste aceita as periodicas e a
+     * aperiodica (prazo 1) nao rouba tick delas. Nenhuma periodica perde
+     * prazo; quem perde e a propria a1 (X no tick 1). */
+    iniciar_de_texto(&s, "EDF;0;1\n1;;0;2;4\n2;;0;2;4\na1;;0;1;0;1");
+    sim_avancar(&s);
+    assert(s.atual.tarefas[2].perdeu_prazo == 1);
+    {
+        int perdas = 0;
+        while (!s.terminada)
+        {
+            sim_avancar(&s);
+            perdas += s.atual.tarefas[0].perdeu_prazo + s.atual.tarefas[1].perdeu_prazo;
+        }
+        assert(perdas == 0 && s.atual.tarefas[2].estado == EST_CONCLUIDA);
+    }
+    sim_liberar(&s);
+
+    /* TERMINO, sem servidor, 2 CPUs. Aperiodica: CONCLUIDA depois de 1
+     * execucao. Esporadica: so depois da ULTIMA ocorrencia da lista.
+     * Tick 0: 1 e e1 (|P| 3) nas CPUs, a1 por ultimo; tick 1: a1;
+     * tick 3: a 2a ocorrencia de e1. */
+    iniciar_de_texto(&s, "RM;0;2\n1;;0;1;4\na1;;0;1;0\ne1;;0;1;-3;;0,3");
+    sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[2].estado == EST_INATIVA && t[2].ativacoes == 1); /* falta a de 3 */
+    assert(t[1].estado == EST_EXECUTANDO);
+    sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_CONCLUIDA && t[1].ativacoes == 1);
+    assert(t[2].estado == EST_INATIVA);
+    sim_avancar(&s); /* tick 3: a ultima ocorrencia chega e executa */
+    assert(s.atual.tarefas[2].estado == EST_EXECUTANDO);
+    sim_avancar(&s);
+    t = s.atual.tarefas;
+    assert(t[2].estado == EST_CONCLUIDA && t[2].proxima_ativacao == SEM_CHEGADA);
+    sim_liberar(&s);
+
+    /* DM (algoritmo do usuario, "prazo;menor"): a aperiodica nao ganha da
+     * periodica nem com prazo menor (1 < 4). Tick 0: 1; tick 1: a1. */
+    int ok = escalonador_carregar_texto("DM;Deadline Monotonic;sim\nprazo;menor", m, sizeof m);
+    assert(ok);
+    iniciar_de_texto(&s, "DM;0;1\n1;;0;1;4\na1;;0;1;0;1");
+    assert(s.atual.tarefas[0].estado == EST_EXECUTANDO);
+    sim_liberar(&s);
+
+    /* FILA (nao preemptivo): as duas chegam em 0; a aperiodica perde
+     * tambem aqui. */
+    garantir_fila();
+    iniciar_de_texto(&s, "FILA;0;1\n1;;0;1;4\na1;;0;1;0");
+    assert(s.atual.tarefas[0].estado == EST_EXECUTANDO);
+    sim_liberar(&s);
+
+    printf("autoteste: sem servidor ... ok\n");
 }
 
 /* TODO [7][10.1]: servidores. Um caso por tipo, com os tempos das figuras
@@ -1479,6 +1568,7 @@ static void autoteste(void)
     teste_editar();
     teste_gantt();
     teste_aperiodicas();
+    teste_sem_servidor();
     teste_servidores();
     teste_escalonabilidade();
 

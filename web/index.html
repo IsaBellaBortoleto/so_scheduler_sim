@@ -759,7 +759,8 @@
         <section id="painel-tarefas">
           <h2>tarefas</h2>
           <!-- Fila de aperiodicas (fila_aperiodicas no JSON): so aparece se
-               o arquivo tem aperiodica ou esporadica (atualizarTabelaTarefas). -->
+               o arquivo tem servidor; sem servidor elas concorrem direto
+               com as periodicas (atualizarTabelaTarefas). -->
           <p id="fila-aperiodicas" hidden></p>
           <!-- [8.7] Resultado do teste de escalonabilidade (req. B 3): U,
                limite e tarefas recusadas, lidos de "escalonabilidade" no
@@ -1568,10 +1569,12 @@
             celula(tr, tarefa.ativacoes);
             $("#tabela-tarefas tbody").appendChild(tr);
           }
-          /* Fila de aperiódicas (req. B 1.1): elas esperam aqui, fora da fila
-           * de prontos, até um servidor pegar. */
+          /* Fila de aperiódicas (req. B 1.1): com servidor no arquivo, elas
+           * esperam aqui, fora da fila de prontos, até um servidor pegar.
+           * Sem servidor a fila não existe: concorrem direto com as
+           * periódicas (professor 26/11), então a linha some. */
           const fila = $("#fila-aperiodicas");
-          fila.hidden = !estado.tarefas.some((t) => t.tipo !== "PERIODICA");
+          fila.hidden = !estado.tarefas.some((t) => t.tipo === "SERVIDOR");
           fila.textContent = "fila de aperiódicas: " +
             (estado.fila_aperiodicas.length ? estado.fila_aperiodicas.join(", ") : "vazia");
 
