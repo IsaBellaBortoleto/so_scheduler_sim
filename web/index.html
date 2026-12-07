@@ -152,9 +152,9 @@
         border: 1px solid var(--cor-borda);
         border-radius: 8px;
       }
-      /* Modo manual: mais largo, porque tem uma tabela com 8 colunas. */
+      /* Modo manual: mais largo, porque tem uma tabela com 9 colunas. */
       #dlg-manual {
-        width: min(880px, calc(100vw - 32px));
+        width: min(960px, calc(100vw - 32px));
       }
       /* Com muitas tarefas a tabela rola por dentro, e os botões do rodapé
        * continuam à vista. */
@@ -176,10 +176,14 @@
       #man-tabela th[data-dica]:hover::after {
         content: none;
       }
-      #man-tabela input {
+      #man-tabela input, #man-tabela select {
         width: 100%;
         min-width: 56px;
         padding: 4px 6px;
+      }
+      /* [9.6] O seletor de tipo cabe "servidor PS" sem cortar. */
+      #man-tabela select {
+        min-width: 112px;
       }
       /* O seletor de cor do navegador precisa de altura própria e fica sem
        * o espaçamento interno dos outros campos. */
@@ -700,9 +704,10 @@
           <thead>
             <tr>
               <th data-dica="nome único da tarefa. Servidor: comece com BS, PS, DS ou SS e um número (ex. PS01); duração = capacidade Cs, período = Ps (req. B 2)">id</th>
+              <th data-dica="periódica (período > 0), aperiódica (0), esporádica (< 0, com os eventos) ou servidor BS/PS/DS/SS (id com o prefixo). Trocar o tipo ajusta o id, o período e os eventos">tipo</th>
               <th data-dica="cor da tarefa no gráfico de Gantt">cor</th>
               <th data-dica="tick em que a tarefa entra no sistema">ingresso</th>
-              <th data-dica="Ci: ticks de CPU de cada execução">duração</th>
+              <th data-dica="Ci: ticks de CPU de cada execução; no servidor, a capacidade Cs">duração</th>
               <th data-dica="Pi: uma chegada a cada Pi ticks; 0 = aperiódica; negativo = esporádica (|Pi| = intervalo mínimo)">período</th>
               <th data-dica="Di: prazo contado da chegada; vazio = igual ao período (aperiódica: sem prazo)">prazo</th>
               <th data-dica="esporádica: instantes das chegadas, relativos ao ingresso (ex. 0,5,12)">eventos</th>
@@ -1379,21 +1384,51 @@
         const CORES_SUGERIDAS = ["#E63946", "#457B9D", "#2A9D8F", "#F4A261",
                                  "#9B5DE5", "#00BBF9", "#F15BB5", "#8AC926"];
 
-        /* Uma tarefa nova com valores sugeridos: id "tN" ainda não usado,
-         * próxima cor da paleta, chega no tick 0, executa 1 tick a cada 10.
-         * TODO [9.6] (professor 19/11): seletor do TIPO na linha da tabela
-         * (periódica / aperiódica / esporádica / servidor BS-PS-DS-SS) que
-         * ajusta os campos do texto gerado: aperiódica -> periodo 0;
-         * esporádica -> periodo negativo + lista "instante01,instante02,...";
-         * servidor -> id com o prefixo do tipo. O texto continua sendo o
-         * mesmo de um .txt (quem valida é o config.c). */
-        function novaTarefaManual() {
-          let n = manual.tarefas.length + 1;
+        /* [9.6] Seletor do TIPO na linha (professor 19/11). O tipo não é
+         * guardado: sai do id e do período, pela regra do config.c. Trocar o
+         * seletor reescreve id, período e eventos; digitar neles atualiza o
+         * seletor. O texto continua o mesmo de um .txt. */
+        const SERVIDORES = ["BS", "PS", "DS", "SS"];
+
+        /* Primeiro id livre: "t" -> t1, t2...; servidor -> PS01, PS02... */
+        function idLivre(prefixo) {
           const usado = (id) =>
             manual.tarefas.some((t) => t.id.toLowerCase() === id.toLowerCase());
-          while (usado("t" + n)) n++;
+          for (let n = 1; ; n++) {
+            const id = prefixo + (prefixo === "t" ? n : String(n).padStart(2, "0"));
+            if (!usado(id)) return id;
+          }
+        }
+
+        /* O tipo pelos campos, com a mesma regra do config.c: prefixo de servidor
+         * + número no id; senão, o sinal do período (vazio = 0 = aperiódica). */
+        function tipoDe(t) {
+          const pre = t.id.slice(0, 2).toUpperCase();
+          if (SERVIDORES.includes(pre) && /^[0-9]+$/.test(t.id.slice(2))) return pre;
+          const p = Number(t.periodo);
+          return p > 0 ? "P" : p < 0 ? "E" : "A";
+        }
+
+        /* Ajusta os campos ao tipo escolhido no seletor. */
+        function aplicarTipo(t, tipo) {
+          const p = Math.abs(Number(t.periodo)) || 10;
+          if (SERVIDORES.includes(tipo)) {
+            if (tipoDe(t) !== tipo) t.id = idLivre(tipo);
+            t.periodo = String(p);           /* Ps; a duração vira o Cs */
+            t.eventos = "";
+            return;
+          }
+          if (SERVIDORES.includes(tipoDe(t))) t.id = idLivre("t");
+          t.periodo = tipo === "P" ? String(p) : tipo === "E" ? String(-p) : "0";
+          t.eventos = tipo === "E" ? t.eventos || "0" : "";
+          if (tipo === "A") t.prazo = "";    /* aperiódica: sem prazo */
+        }
+
+        /* Uma tarefa nova com valores sugeridos: id "tN" ainda não usado,
+         * próxima cor da paleta, chega no tick 0, executa 1 tick a cada 10. */
+        function novaTarefaManual() {
           return {
-            id: "t" + n,
+            id: idLivre("t"),
             cor: CORES_SUGERIDAS[manual.tarefas.length % CORES_SUGERIDAS.length],
             ingresso: "0",
             duracao: "1",
@@ -1443,6 +1478,17 @@
             const colunas = [["id", "text"], ["cor", "color"], ["ingresso", "number"],
                              ["duracao", "number"], ["periodo", "number"],
                              ["prazo", "number"], ["eventos", "text"]];
+            /* [9.6] Vai para a 2ª coluna depois do laço (insertBefore). */
+            const sel = document.createElement("select");
+            for (const [v, txt] of [["P", "periódica"], ["A", "aperiódica"], ["E", "esporádica"],
+                                    ...SERVIDORES.map((s) => [s, "servidor " + s])])
+              sel.add(new Option(txt, v));
+            sel.value = tipoDe(tarefa);
+            sel.setAttribute("aria-label", "tipo da tarefa " + (i + 1));
+            sel.addEventListener("change", () => {
+              aplicarTipo(tarefa, sel.value);
+              desenharManual(); /* id, período e eventos mudaram */
+            });
             for (const [campo, tipo] of colunas) {
               const td = document.createElement("td");
               const entrada = document.createElement("input");
@@ -1454,11 +1500,15 @@
               if (tipo === "number" && campo !== "periodo") entrada.min = "0";
               entrada.addEventListener("input", () => {
                 tarefa[campo] = entrada.value;
+                sel.value = tipoDe(tarefa);
                 atualizarPreviaManual();
               });
               td.append(entrada);
               tr.append(td);
             }
+            const tdTipo = document.createElement("td");
+            tdTipo.append(sel);
+            tr.insertBefore(tdTipo, tr.children[1]);
             const td = document.createElement("td");
             const remover = document.createElement("button");
             remover.className = "botao-discreto";
