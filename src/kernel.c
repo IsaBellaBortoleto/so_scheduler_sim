@@ -339,8 +339,19 @@ static int existe_servidor(const Estado *e)
  *   [8.4] Esporádica = periódica de período |P| (C/|P|) SÓ sem servidor no
  *         arquivo, quando concorre direto (professor 26/11). Com servidor,
  *         a carga dela já está no Cs/Ps do servidor: somar de novo contaria
- *         duas vezes. TODO [8.4]: aperiódica passa por garantia na CHEGADA
- *         (depende dos servidores, [7.2]); por enquanto fica fora da conta.
+ *         duas vezes.
+ *         DECISÃO [8.4]: a APERIÓDICA fica fora da conta e não passa por
+ *         garantia na chegada (é aceita sempre):
+ *           - com servidor, o Cs/Ps dele já reserva a CPU para ela: é isso
+ *             que o servidor é (cap. 2.8); somá-la seria contar duas vezes;
+ *           - sem servidor, ela concorre direto (professor 26/11), sem
+ *             período nem taxa: não há utilização para somar;
+ *           - prazo 0 = soft (tem_prazo): não há o que garantir;
+ *           - garantir cada chegada exigiria prever a capacidade e as
+ *             recargas futuras de cada tipo de servidor (PS, DS, SS), e
+ *             mesmo assim não valeria com a capacidade global em várias
+ *             CPUs. O teste garante o CONJUNTO, não cada pedido: se um
+ *             pedido atrasar, a simulação mostra o prazo perdido (✖).
  *   [8.6] Reprovada: estado RECUSADA e aviso "tarefa X impedida de ser
  *         escalonada: ..." com U, limite e algoritmo (professor 19/11). O
  *         resto do arquivo carrega (req. 3.3.7: preferir aviso a recusar).
