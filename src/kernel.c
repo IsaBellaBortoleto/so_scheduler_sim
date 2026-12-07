@@ -274,11 +274,12 @@ static int foi_a_ultima_execucao(const TCB *t)
  * A prioridade delas: valor_em (escalonador.c).
  * TODO [7.7]: TIPO_SERVIDOR também entra (o servidor É uma periódica), mas
  * só com capacidade > 0 e tarefa para atender (servidor_pode_executar). */
+static int servidor_pode_executar(const Estado *e, int srv_idx); /* [7.7] */
+
 static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
 {
-    if (t->estado != EST_PRONTA)
-        return 0;
-
+    /* Sem checar o estado aqui: o escalonar() já passa só PRONTA ou
+     * EXECUTANDO, e a que está EXECUTANDO precisa continuar candidata. */
     if (!existe_servidor(e))
         return 1;
 
@@ -651,9 +652,6 @@ static void servidores_pegar_da_fila(Simulacao *s)
     int servidores[e->ntarefas];
     int n_fila, n_srv = 0, n_bs = 0;
 
-    if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
-            continue;
-
     if (!existe_servidor(e))
         return;
 
@@ -695,6 +693,8 @@ static void servidores_pegar_da_fila(Simulacao *s)
         int limite;
 
         if (srv->tipo_servidor != SERV_BS && srv->capacidade <= 0)
+            continue;
+        if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
             continue;
 
         for (int j = 0; j < e->ntarefas; j++)
@@ -862,7 +862,7 @@ static void escalonar(Simulacao *s)
             TCB *t = &e->tarefas[idx];
             if (t->servidor >= 0 && !servidor_pode_executar(e, t->servidor))
             {
-                soltar_cpu(&e->cpus[c], t);
+                soltar_cpu(e, t);
                 t->estado = EST_PRONTA;
             }
         }

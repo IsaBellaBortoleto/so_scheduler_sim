@@ -645,7 +645,7 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
          * (menos no BS, que segue o capítulo e não usa capacidade nem
          * período — professor 26/11) e, depois de ler a duracao, começar
          * com capacidade = duracao. */
-        t.tipo_servidor = servidor_pelo_id(t.id);
+        t.tipo_servidor = servidor_pelo_id(t.id, d, num);
         if (t.tipo_servidor != SERV_NENHUM)
             t.tipo = TIPO_SERVIDOR;
 
