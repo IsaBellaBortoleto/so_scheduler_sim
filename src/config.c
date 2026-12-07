@@ -429,12 +429,43 @@ static int intervalo_minimo_ok(Diagnostico *d, int linha, const TCB *t)
  * implementar, decidir (e comentar) o que fazer com "BS" sem número e
  * "BSx" com letra: tarefa comum com aviso (preferir aviso a recusar,
  * req. 3.3.7) ou erro de id de servidor inválido (teste erro_02). */
-static TipoServidor servidor_pelo_id(const char *id)
+static TipoServidor servidor_pelo_id(const char *id, Diagnostico *d, int linha)
 {
-    (void)id;
-    return SERV_NENHUM;
-}
+    char upper[MAX_ID];
+    TipoServidor tipo = SERV_NENHUM;
+    const char *sufixo;
+    size_t len_sufixo;
 
+    if (strlen(id) < 2)
+        return SERV_NENHUM;
+
+    /* Normaliza uma cópia em maiúsculas ("bs01", "Bs01", "bS01" -> "BS01")
+     * sem alterar t->id, que guarda a grafia original do arquivo. */
+    snprintf(upper, sizeof upper, "%s", id);
+    str_maiuscula(upper);
+
+    if (strncmp(upper, "BS", 2) == 0)      tipo = SERV_BS;
+    else if (strncmp(upper, "PS", 2) == 0) tipo = SERV_PS;
+    else if (strncmp(upper, "DS", 2) == 0) tipo = SERV_DS;
+    else if (strncmp(upper, "SS", 2) == 0) tipo = SERV_SS;
+    else
+        return SERV_NENHUM;
+
+    /* O sufixo "xx" precisa existir e conter apenas dígitos (0-9) */
+    sufixo = upper + 2;
+    len_sufixo = strlen(sufixo);
+    if (len_sufixo == 0 || strspn(sufixo, "0123456789") != len_sufixo)
+    {
+        if (d != NULL)
+            diag_aviso(d,
+                       "linha %d: id \"%s\" usa prefixo de servidor sem sufixo "
+                       "numerico inteiro (esperado XX<num>); tratada como tarefa comum",
+                       linha, id);
+        return SERV_NENHUM;
+    }
+
+    return tipo;
+}
 /* Lê o texto de configuração linha a linha e preenche *e.
  *   1ª linha válida = cabeçalho (algoritmo;quantum;qtde_cpus)
  *   demais linhas   = uma tarefa (TCB) cada

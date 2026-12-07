@@ -276,7 +276,20 @@ static int foi_a_ultima_execucao(const TCB *t)
  * só com capacidade > 0 e tarefa para atender (servidor_pode_executar). */
 static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
 {
-    return t->tipo == TIPO_PERIODICA || (t->tipo != TIPO_SERVIDOR && !existe_servidor(e));
+    if (t->estado != EST_PRONTA)
+        return 0;
+
+    if (!existe_servidor(e))
+        return 1;
+
+    if (t->tipo == TIPO_SERVIDOR)
+        return 0;
+
+    if (t->tipo == TIPO_PERIODICA)
+        return 1;
+
+    /* Aperiódica ou esporádica: só disputa CPU através do seu servidor */
+    return t->servidor >= 0 && servidor_pode_executar(e, t->servidor);
 }
 
 /* Há algum servidor no arquivo? Decide se aperiódica e esporádica esperam
@@ -532,8 +545,27 @@ int sim_escalonabilidade(const Estado *e, double *u, double *limite)
  * "BS é de um jeito, SS é de outro": decidir e justificar. */
 static int bs_pode_executar(const Estado *e)
 {
-    (void)e;
-    return 0;
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        const TCB *t = &e->tarefas[i];
+
+        if (t->tipo == TIPO_PERIODICA &&
+            (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
+            return 0;
+
+        if (t->tipo == TIPO_SERVIDOR && t->tipo_servidor != SERV_BS &&
+            t->capacidade > 0)
+        {
+            for (int j = 0; j < e->ntarefas; j++)
+            {
+                const TCB *at = &e->tarefas[j];
+                if (at->servidor == i &&
+                    (at->estado == EST_PRONTA || at->estado == EST_EXECUTANDO))
+                    return 0;
+            }
+        }
+    }
+    return 1;
 }
 
 /* [7.7] As aperiódicas do servidor 'srv' podem disputar CPU neste tick?
@@ -541,12 +573,23 @@ static int bs_pode_executar(const Estado *e)
  *   PS/DS/SS  capacidade > 0 (e no máximo 'capacidade' delas nas CPUs ao
  *             mesmo tempo, se a regra dos ticks inteiros for essa)
  * TODO [7.7]: implementar e usar em vai_para_fila_de_prontos/escalonar. */
-static int servidor_pode_executar(const Estado *e, int srv)
+static int servidor_pode_executar(const Estado *e, int srv_idx)
 {
-    (void)e;
-    (void)srv;
-    (void)bs_pode_executar; /* será usada aqui, no caso do BS */
-    return 0;
+    const TCB *srv;
+
+    if (srv_idx < 0 || srv_idx >= e->ntarefas)
+        return 0;
+
+    srv = &e->tarefas[srv_idx];
+    if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
+        srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
+        return 0;
+
+    if (srv->tipo_servidor == SERV_BS)
+        return bs_pode_executar(e);
+
+    /* PS, DS e SS dependem de capacidade > 0 (tasks 7.4 a 7.6) */
+    return srv->capacidade > 0;
 }
 
 /* [7.2] Política do servidor para escolher da fila global (seção 2.8.2,
@@ -557,9 +600,26 @@ static int servidor_pode_executar(const Estado *e, int srv)
  * TODO [7.2]: hoje é só FIFO; falta o desempate por prazo. */
 static int servidor_escolher(const Estado *e, int srv, const int *fila, int n)
 {
-    (void)e;
+    int melhor;
     (void)srv;
-    return n > 0 ? fila[0] : -1;
+
+    if (n <= 0)
+        return -1;
+
+    melhor = fila[0];
+    for (int i = 1; i < n; i++)
+    {
+        const TCB *ta = &e->tarefas[melhor];
+        const TCB *tb = &e->tarefas[fila[i]];
+        int pa = tem_prazo(ta);
+        int pb = tem_prazo(tb);
+
+        if (!pa && pb)
+            melhor = fila[i];
+        else if (pa && pb && tb->deadline_abs < ta->deadline_abs)
+            melhor = fila[i];
+    }
+    return melhor;
 }
 
 /* [7.3-7.6] Recarga da capacidade de cada servidor, conforme o tipo:
@@ -586,11 +646,95 @@ static void servidores_recarregar(Simulacao *s)
  * (proposta: até ncpus, limitado pela capacidade restante). */
 static void servidores_pegar_da_fila(Simulacao *s)
 {
-    (void)s;
-    (void)servidor_escolher;
-    (void)servidor_pode_executar;
-}
+    Estado *e = &s->atual;
+    int fila[e->ntarefas];
+    int servidores[e->ntarefas];
+    int n_fila, n_srv = 0, n_bs = 0;
 
+    if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
+            continue;
+
+    if (!existe_servidor(e))
+        return;
+
+    n_fila = sim_fila_aperiodicas(e, fila);
+    if (n_fila == 0)
+        return;
+
+    /* 1) Servidores periódicos (PS, DS, SS) disputam primeiro pelo algoritmo ativo */
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        const TCB *srv = &e->tarefas[i];
+        if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
+            srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
+            continue;
+        if (srv->tipo_servidor != SERV_BS)
+            servidores[n_srv++] = i;
+    }
+    if (n_srv > 1)
+        escalonador_ordenar(s->esc, e, servidores, n_srv);
+
+    /* 2) Background Servers (BS) ficam por último (menor prioridade) */
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        const TCB *srv = &e->tarefas[i];
+        if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor == SERV_BS &&
+            srv->estado != EST_RECUSADA && srv->estado != EST_CONCLUIDA &&
+            e->tick >= srv->ingresso)
+        {
+            servidores[n_srv + n_bs++] = i;
+        }
+    }
+    n_srv += n_bs;
+
+    for (int k = 0; k < n_srv && n_fila > 0; k++)
+    {
+        int srv_idx = servidores[k];
+        const TCB *srv = &e->tarefas[srv_idx];
+        int vinculadas = 0;
+        int limite;
+
+        if (srv->tipo_servidor != SERV_BS && srv->capacidade <= 0)
+            continue;
+
+        for (int j = 0; j < e->ntarefas; j++)
+        {
+            const TCB *t = &e->tarefas[j];
+            if (t->servidor == srv_idx &&
+                (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
+            {
+                vinculadas++;
+            }
+        }
+
+        limite = e->ncpus;
+        if (srv->tipo_servidor != SERV_BS && srv->capacidade < limite)
+            limite = srv->capacidade;
+
+        while (vinculadas < limite && n_fila > 0)
+        {
+            int escolhida = servidor_escolher(e, srv_idx, fila, n_fila);
+            if (escolhida < 0)
+                break;
+
+            e->tarefas[escolhida].servidor = srv_idx;
+            vinculadas++;
+            s->precisa_escalonar = 1;
+
+            /* Remove da fila local para nenhum outro servidor neste tick a escolher */
+            for (int pos = 0; pos < n_fila; pos++)
+            {
+                if (fila[pos] == escolhida)
+                {
+                    memmove(&fila[pos], &fila[pos + 1],
+                            (size_t)(n_fila - pos - 1) * sizeof(int));
+                    n_fila--;
+                    break;
+                }
+            }
+        }
+    }
+}
 /* [7.7] Uma aperiódica presa ao servidor 'srv' executou um tick numa CPU:
  * gasta 1 da capacidade DELE (o exec_restante dela o executar() já
  * desconta). Com k aperiódicas dele em k CPUs, a capacidade cai k no tick
@@ -621,11 +765,10 @@ int sim_fila_aperiodicas(const Estado *e, int *fila)
     for (int i = 0; i < e->ntarefas; i++)
     {
         const TCB *t = &e->tarefas[i];
-        /* TODO [7.2]: pular também quem já tem servidor (t->servidor >= 0):
-         * presa a um servidor, ela não está mais disponível aos outros. */
         if (t->tipo == TIPO_PERIODICA || t->tipo == TIPO_SERVIDOR ||
-            t->estado != EST_PRONTA)
+            t->estado != EST_PRONTA || t->servidor >= 0)
             continue;
+
         /* Inserção ordenada: abre espaço empurrando os que chegaram depois. */
         int k = n++;
         while (k > 0)
@@ -710,6 +853,20 @@ static void escalonar(Simulacao *s)
     /* 1) Montar a lista de candidatos */
     int candidatos[e->ntarefas];
     int n_candidatos = 0;
+
+    for (int c = 0; c < e->ncpus; c++)
+    {
+        int idx = e->cpus[c].tarefa;
+        if (idx >= 0)
+        {
+            TCB *t = &e->tarefas[idx];
+            if (t->servidor >= 0 && !servidor_pode_executar(e, t->servidor))
+            {
+                soltar_cpu(&e->cpus[c], t);
+                t->estado = EST_PRONTA;
+            }
+        }
+    }
 
     for (int i = 0; i < e->ntarefas; i++)
     {
@@ -798,6 +955,7 @@ static void executar(Simulacao *s)
             if (tarefa->exec_restante <= 0)
             {
                 soltar_cpu(executando, tarefa);
+                tarefa->servidor = -1;
                 tarefa->quantum_restante = 0;
                 tarefa->ativacoes++;
                 if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
