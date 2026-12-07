@@ -35,7 +35,6 @@
 #include <stdlib.h>
 #include <string.h>
 
-
 /* Tipos de marcador de evento. O valor de cada um é o número do bit dele no
  * resultado de marca_em (1 << MARCA_x), e a posição nos vetores SIMBOLO,
  * COR_SIMBOLO e CANTO_DX/DY. */
@@ -45,8 +44,11 @@ typedef enum {
     MARCA_CHEGADA,     /* nova ativação da tarefa entrou no sistema (2.2)    */
     MARCA_TERMINO,     /* a ativação terminou (2.2)                          */
     MARCA_PRAZO,       /* deadline perdido: é um ERRO e deve aparecer (3.3)  */
-    MARCA_RECUSADA     /* [9.2] reprovada no teste de escalonabilidade (req.
+    MARCA_RECUSADA,    /* [9.2] reprovada no teste de escalonabilidade (req.
                         * B 3): nunca executa; marcada no tick do ingresso  */
+    MARCA_ENTRADA,     /* [9.2] o servidor começou um intervalo ativo (seta
+                        * ↓, professor 19/11)                               */
+    MARCA_RECARGA      /* [9.2] a capacidade do servidor subiu (PS/DS/SS)    */
 } Marca;
 
 /* [9.1] O servidor i está ativo no tick t: alguma aperiódica/esporádica
@@ -94,10 +96,23 @@ static int marca_em(const Simulacao *s, int t, int i)
     if (antes != NULL && agora->ativacoes > antes->ativacoes)
         marcas |= 1 << MARCA_TERMINO;
 
-    /* CHEGADA: uma execução nova começou agora, ou chegou e foi para a
-     * fila porque a anterior ainda não tinha terminado (pendentes subiu). */
-    if ((ativa && agora->ativacao == t) ||
-        (antes != NULL && agora->pendentes > antes->pendentes))
+    /* [9.2] Servidor: ↓ quando começa um intervalo ativo; ↻ quando a
+     * capacidade sobe (o BS não tem capacidade, professor 26/11). Ele não
+     * ganha o ▲: "ativa" a cada período como uma periódica, mas o que
+     * importa nele é a entrada.
+     * Demais tarefas, CHEGADA: uma execução nova começou agora, ou chegou e
+     * foi para a fila porque a anterior ainda não tinha terminado
+     * (pendentes subiu). */
+    if (agora->tipo == TIPO_SERVIDOR)
+    {
+        if (servidor_ativo(s, t, i) && (t == 0 || !servidor_ativo(s, t - 1, i)))
+            marcas |= 1 << MARCA_ENTRADA;
+        if (antes != NULL && agora->tipo_servidor != SERV_BS &&
+            agora->capacidade > antes->capacidade)
+            marcas |= 1 << MARCA_RECARGA;
+    }
+    else if ((ativa && agora->ativacao == t) ||
+             (antes != NULL && agora->pendentes > antes->pendentes))
         marcas |= 1 << MARCA_CHEGADA;
 
     if (agora->sorteada && agora->estado == EST_EXECUTANDO &&
@@ -148,8 +163,9 @@ static void ordem_por_id(const Estado *e, int *ordem)
 /* Símbolo de cada marcador, na ordem do enum Marca. São caracteres de texto
  * (UTF-8), não desenhos: o SVG vai com charset=utf-8 e o navegador os
  * desenha com a fonte. */
-static const char *const SIMBOLO[] = { "", "★", "▲", "▼", "✖", "⊘" };
-static const char *const COR_SIMBOLO[] = { "", "#fca311", "black", "black", "red", "#b00020" };
+static const char *const SIMBOLO[] = { "", "★", "▲", "▼", "✖", "⊘", "↓", "↻" };
+static const char *const COR_SIMBOLO[] = { "", "#fca311", "black", "black", "red", "#b00020",
+                                           "black", "#2a9d8f" };
 
 /* CONTORNO de cada símbolo: o marcador fica por cima do bloco da tarefa,
  * cuja cor vem do arquivo e pode ser qualquer uma; sem contorno, um ▲ preto
@@ -157,7 +173,8 @@ static const char *const COR_SIMBOLO[] = { "", "#fca311", "black", "black", "red
  * Os escuros ganham contorno branco. A estrela amarela ganha contorno
  * escuro: com contorno branco ela sumiria nas células brancas (pronta) e no
  * fundo do gráfico. */
-static const char *const CONTORNO_SIMBOLO[] = { "", "#5a3a00", "white", "white", "white", "white" };
+static const char *const CONTORNO_SIMBOLO[] = { "", "#5a3a00", "white", "white", "white", "white",
+                                                "white", "white" };
 
 /* Cor do destaque do sorteio (req. 4.3): a célula sorteada ganha uma borda
  * desta cor, além da estrela. É o evento mais raro do gráfico e o
@@ -186,9 +203,13 @@ static void borda_sorteio(FILE *f, int x, int y, int largura, int altura)
  * canto para cada, para vários eventos no mesmo tick não se cobrirem.
  *   sorteio: inferior direito    chegada: inferior esquerdo
  *   término: superior esquerdo   prazo:   superior direito
- *   recusada: centro (a linha está vazia, nada a cobrir) */
-static const int CANTO_DX[] = { 0, CEL_W - 3, 3, 3, CEL_W - 3, CEL_W / 2 };
-static const int CANTO_DY[] = { 0, LIN_H - 3, LIN_H - 3, 10, 10, LIN_H / 2 + 4 };
+ *   recusada: centro (a linha está vazia, nada a cobrir)
+ *   entrada:  na borda esquerda do retângulo, como no esboço do professor
+ *             (no meio cobriria o número da CPU)
+ *   recarga:  inferior direito
+ * As duas do servidor não colidem: ele não tem término, sorteio nem recusa. */
+static const int CANTO_DX[] = { 0, CEL_W - 3, 3, 3, CEL_W - 3, CEL_W / 2, 0, CEL_W - 3 };
+static const int CANTO_DY[] = { 0, LIN_H - 3, LIN_H - 3, 10, 10, LIN_H / 2 + 4, 9, LIN_H - 3 };
 
 /* Itens da legenda (requisito 2.1). 'marca' != MARCA_NENHUMA desenha o
  * símbolo do marcador em vez da amostra de preenchimento. */
@@ -207,11 +228,10 @@ static const struct {
     { NULL,         MARCA_PRAZO,   "prazo perdido" },
     { NULL,         MARCA_SORTEIO, "sorteio" },
     { NULL,         MARCA_RECUSADA, "recusada" },
-    /* TODO [9.2]: itens do Projeto B que dependem do grupo 7, junto com as
-     * marcas novas no enum Marca e em marca_em: entrada do servidor (seta
-     * ↓, professor 19/11), servidor ativo (borda preta), recarga de
-     * capacidade. Chegada da esporádica já usa a MARCA_CHEGADA. Cada item
-     * novo aparece também no SVG exportado [9.3]. */
+    { NULL,         MARCA_ENTRADA, "entrada servidor" }, /* cabe em LEG_W */
+    { NULL,         MARCA_RECARGA, "recarga" },
+    /* "servidor ativo" (borda preta grossa) não é amostra nem símbolo: vai
+     * como item extra, depois da "troca de algoritmo" (gantt_svg). */
 };
 #define N_LEGENDA ((int)(sizeof LEGENDA / sizeof LEGENDA[0]))
 
@@ -326,9 +346,10 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
 
     n_ticks = tick_fim - tick_ini + 1;
     largura = MARG_E + n_ticks * CEL_W + 10;
-    /* A legenda precisa caber: os itens do vetor + o da troca de algoritmo. */
-    if (largura < 10 + (N_LEGENDA + 1) * LEG_W)
-        largura = 10 + (N_LEGENDA + 1) * LEG_W;
+    /* A legenda precisa caber: os itens do vetor + os dois extras (troca de
+     * algoritmo e servidor ativo). */
+    if (largura < 10 + (N_LEGENDA + 2) * LEG_W)
+        largura = 10 + (N_LEGENDA + 2) * LEG_W;
     y_eixo = MARG_T + (nc + nt) * LIN_H;
     altura = y_eixo + 60; /* números do eixo + legenda */
 
@@ -422,7 +443,7 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
              * por cima dela. Mesma posição e tamanho da célula. */
             if (marcas & (1 << MARCA_SORTEIO))
                 borda_sorteio(saida, x, y + 2, CEL_W, LIN_H - 4);
-            for (int m = MARCA_SORTEIO; m <= MARCA_RECUSADA; m++)
+            for (int m = MARCA_SORTEIO; m <= MARCA_RECARGA; m++)
                 if (marcas & (1 << m))
                     simbolo(saida, x + CANTO_DX[m], y + CANTO_DY[m], m, 8);
         }
@@ -473,12 +494,20 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
         fprintf(saida, "<text x=\"%d\" y=\"%d\">%s</text>\n", x + 17, y + 10, LEGENDA[k].texto);
     }
 
-    /* Item extra da legenda: a linha da troca de algoritmo. Fica fora do
-     * vetor LEGENDA (e fora do laço acima) porque é o único item que é uma
-     * linha, e não um preenchimento nem um símbolo. Vai na posição seguinte
-     * à do último item do vetor. */
+    /* Itens extras da legenda, fora do vetor LEGENDA (e do laço acima)
+     * porque não são preenchimento nem símbolo. Vão nas posições seguintes à
+     * do último item do vetor.
+     * [9.2] "servidor ativo": a borda preta grossa do retângulo do servidor
+     * (desenhar_servidor). Depois, a linha da troca de algoritmo, por
+     * último: o texto dela passa um pouco da largura de um item, e no fim
+     * não cobre nenhum vizinho. */
     {
         int x = 10 + N_LEGENDA * LEG_W, y = y_eixo + 28;
+        fprintf(saida, "<rect x=\"%d\" y=\"%d\" width=\"12\" height=\"12\" fill=\"none\" "
+                       "stroke=\"black\" stroke-width=\"2\"/>\n",
+                x, y);
+        fprintf(saida, "<text x=\"%d\" y=\"%d\">servidor ativo</text>\n", x + 17, y + 10);
+        x += LEG_W;
         fprintf(saida, "<line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" "
                        "stroke=\"#c00\" stroke-width=\"1.5\" stroke-dasharray=\"4 3\"/>\n",
                 x + 6, y, x + 6, y + 12);

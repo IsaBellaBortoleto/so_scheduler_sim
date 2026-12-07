@@ -958,6 +958,15 @@ static void teste_editar(void)
     printf("autoteste: editar tarefa ... ok\n");
 }
 
+/* Quantas vezes agulha aparece em [de, ate); ate NULL = ate o fim. */
+static int contar(const char *de, const char *ate, const char *agulha)
+{
+    int n = 0;
+    for (const char *p = strstr(de, agulha); p && (!ate || p < ate); p = strstr(p + 1, agulha))
+        n++;
+    return n;
+}
+
 /* gantt_svg (gantt.h): inteira, janela e intervalo invalido. Arquivo de nome
  * fixo na pasta atual: tmpfile() falha no Windows (ver gantt.h). */
 static void teste_gantt(void)
@@ -1046,6 +1055,50 @@ static void teste_gantt(void)
         assert(strstr(strstr(svg2, "stroke-dasharray") + 1, "stroke-dasharray") == NULL);
         fclose(g);
         remove("autoteste_gantt2.svg");
+        sim_liberar(&s);
+    }
+
+    /* [9.1][9.2][9.3] Servidor no Gantt. O nucleo ainda nao faz o servidor
+     * atender (grupo 7), entao o historico e montado a mao: PS01 (indice 0)
+     * atende a1 nos ticks 3 a 5 e recarrega no tick 7. O SVG (o mesmo da
+     * exportacao) traz o retangulo, a ↓ e a ↻ uma vez cada no grafico, alem
+     * dos itens da legenda; a linha do servidor NAO ganha o ▲ de chegada. */
+    {
+        static char svg3[1 << 16];
+        size_t n3;
+        int a1 = 2;
+        const char *ini, *fim;
+        FILE *g = fopen("autoteste_gantt3.svg", "w+b");
+
+        assert(g != NULL);
+        iniciar_de_texto(&s, "RM;0;1\nPS01;;0;2;20\nt1;;0;3;10\na1;;0;4;0");
+        assert(s.atual.tarefas[0].tipo == TIPO_SERVIDOR &&
+               strcmp(s.atual.tarefas[a1].id, "a1") == 0);
+        for (int k = 0; k < 10; k++)
+            sim_avancar(&s);
+        for (int t = 0; t < s.n_hist; t++)
+        {
+            TCB *a = &s.historico[t].tarefas[a1];
+            a->servidor = (t >= 3 && t <= 5) ? 0 : -1;
+            a->estado = (t >= 3 && t <= 5) ? EST_EXECUTANDO : EST_INATIVA;
+            s.historico[t].tarefas[0].capacidade = (t >= 7) ? 2 : 0;
+        }
+        assert(gantt_svg(&s, g, 0, s.n_hist - 1) == 1);
+        rewind(g);
+        n3 = fread(svg3, 1, sizeof svg3 - 1, g);
+        svg3[n3] = '\0';
+        /* grafico + legenda */
+        assert(contar(svg3, NULL, ">↓<") == 2 && contar(svg3, NULL, ">↻<") == 2);
+        assert(strstr(svg3, ">servidor ativo<") != NULL);
+        assert(strstr(svg3, "stroke=\"black\" stroke-width=\"2\"") != NULL);
+        /* As linhas saem na ordem dos ids (a1, PS01, t1): as celulas do
+         * PS01 ficam entre o rotulo dele e o do t1. Nenhum ▲ ali. */
+        ini = strstr(svg3, ">PS01<");
+        fim = strstr(svg3, ">t1<");
+        assert(ini != NULL && fim != NULL && ini < fim);
+        assert(contar(ini, fim, ">▲<") == 0);
+        fclose(g);
+        remove("autoteste_gantt3.svg");
         sim_liberar(&s);
     }
 
