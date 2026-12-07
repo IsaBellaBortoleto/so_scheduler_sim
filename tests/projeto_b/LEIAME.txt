@@ -53,6 +53,13 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
                             t3 nunca executa; nenhum prazo perdido; fim
                             no tick 39
 
+08b_recusa_c_maior_que_p_2cpus.txt
+                            observado (07/12): EDF, 2 CPUs; 1 aviso "tarefa
+                            t1 impedida de ser escalonada: C = 3 > periodo
+                            = 2 (uma execucao usa uma CPU por vez)"; t1
+                            nunca executa; nenhum prazo perdido; fim no
+                            tick 37
+
 14_sem_servidor.txt         observado (05/12): RM, 1 CPU; 1 aviso (nenhum
                             servidor); e1 (|P| 4) ganha da periodica 1
                             (periodo 6) e a aperiodica a1 fica por ultimo

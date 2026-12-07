@@ -1627,6 +1627,19 @@ static void teste_escalonabilidade(void)
     iniciar_testando(&s, &d, "EDF;0;1\n1;;0;3;5\nS;;0;1;5", 1, SERV_DS);
     assert(avisos_com(&d, "impedida") == 0);
     sim_liberar(&s);
+    /* [8.1] Uma tarefa sozinha com C > min(D, P) nunca termina a tempo,
+     * nem com varias CPUs: com 2 CPUs, t1 (C 3, P 2) da U = 1,5 <= 2 e
+     * passaria pela conta do conjunto. */
+    iniciar_testando(&s, &d, "RM;0;2\nt1;;0;3;2\nt2;;0;1;10", -1, SERV_NENHUM);
+    t = s.atual.tarefas;
+    assert(t[0].estado == EST_RECUSADA && t[1].estado != EST_RECUSADA);
+    assert(avisos_com(&d, "tarefa t1 impedida de ser escalonada: C = 3 > periodo = 2 "
+                          "(uma execucao usa uma CPU por vez)") == 1);
+    sim_liberar(&s);
+    /* Com prazo menor que o periodo, quem limita e o prazo. */
+    iniciar_testando(&s, &d, "EDF;0;2\nt1;;0;3;10;2", -1, SERV_NENHUM);
+    assert(avisos_com(&d, "C = 3 > prazo = 2") == 1);
+    sim_liberar(&s);
 
     /* Algoritmo criado pelo usuario (FILA, garantir_fila): sem teste
      * conhecido, aceita tudo com UM aviso, mesmo com U = 1,25. */
@@ -1666,6 +1679,13 @@ static void teste_escalonabilidade(void)
         assert(!sim_editar_tarefa(&s, "1", "prazo", "6", m, sizeof m));
         assert(t[0].prazo == 10 && t[0].deadline_abs == dl);
         assert(sim_editar_tarefa(&s, "1", "prazo", "9", m, sizeof m));
+        sim_liberar(&s);
+        /* [8.1] Na edicao tambem: EDF, 2 CPUs, duracao 2 -> 11 com periodo
+         * 10 (U = 1,1 <= 2 passaria pela conta do conjunto). */
+        iniciar_testando(&s, &d, "EDF;0;2\n1;;0;2;10", -1, SERV_NENHUM);
+        assert(!sim_editar_tarefa(&s, "1", "duracao", "11", m, sizeof m));
+        assert(strstr(m, "C = 11 > periodo = 10") != NULL);
+        assert(s.atual.tarefas[0].duracao == 2);
         sim_liberar(&s);
 
         /* Algoritmo sem teste aceita tudo; trocar para RM nao testa de novo

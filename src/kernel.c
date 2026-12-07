@@ -319,9 +319,13 @@ static int existe_servidor(const Estado *e)
  * (sim_iniciar) e na edição de duração, período e prazo (sim_editar_tarefa,
  * quando a carga da tarefa aumenta).
  *
- * SÓ POR UTILIZAÇÃO, sem análise de tempo de resposta: o professor (26/11)
- * falou em "teto do uso do processador" do algoritmo, multiplicado pelo nº
- * de CPUs [8.5]:
+ * DECISÃO [8.1]: SÓ POR UTILIZAÇÃO, sem análise de tempo de resposta:
+ *   - o professor (26/11) pediu o "teto do uso do processador" do
+ *     algoritmo, multiplicado pelo nº de CPUs [8.5];
+ *   - a análise de tempo de resposta do capítulo é para UMA CPU; com
+ *     várias, a conta não vale;
+ *   - além do conjunto, cada tarefa sozinha precisa de C <= min(D, P):
+ *     uma execução usa uma CPU por vez (escalonabilidade_admitir).
  *   [8.1] RM:  U <= n(2^(1/n) - 1) * ncpus   (cap. 2.4, equação [2])
  *   [8.2] EDF: U <= 1 * ncpus                 (cap. 2.4.2)
  * Com prazo < período usa a densidade C/D no lugar de C/P [8.2]: mais
@@ -431,6 +435,20 @@ static int escalonabilidade_admitir(const Estado *e, int ate, int quem,
     int n;
     double u, lim, u_ds;
     int ds_rm = conta_e_limite(e, ate, &u, &lim, &n, &u_ds);
+
+    /* [8.1] C <= min(D, P) por tarefa: uma execução usa UMA CPU por vez.
+     * Servidor fora: capacidade global (professor 03/12), e Cs/Ps > ncpus
+     * já reprova no conjunto. */
+    const TCB *q = &e->tarefas[quem];
+    if (q->tipo != TIPO_SERVIDOR && carga(q, existe_servidor(e)) > 1.0 + FOLGA_U)
+    {
+        int p = abs(q->periodo), d = (q->prazo > 0 && q->prazo < p) ? q->prazo : p;
+        snprintf(motivo, tam,
+                 "tarefa %s impedida de ser escalonada: C = %d > %s = %d "
+                 "(uma execucao usa uma CPU por vez)",
+                 q->id, q->duracao, d < p ? "prazo" : "periodo", d);
+        return 0;
+    }
 
     if (u <= lim + FOLGA_U)
         return 1;

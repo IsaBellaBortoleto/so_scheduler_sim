@@ -1,0 +1,11 @@
+# TESTE: tarefa com C maior que o periodo, com 2 CPUs (req. B 3, [8.1]).
+# EDF, limite 1 x 2 CPUs = 2. t1: C 3, P 2 -> U = 1,5 <= 2, passaria
+# pela conta do conjunto, mas uma execucao usa UMA CPU por vez: 3 ticks
+# de trabalho nunca cabem em 2. t2 e t3 somam 0,5.
+# ESPERADO: 1 aviso "tarefa t1 impedida de ser escalonada: C = 3 >
+# periodo = 2 (uma execucao usa uma CPU por vez)"; t1 nunca executa;
+# t2 e t3 rodam sem perder prazo.
+EDF;0;2
+t1;E63946;0;3;2
+t2;2A9D8F;0;1;4
+t3;264653;0;1;4
