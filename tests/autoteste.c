@@ -321,27 +321,43 @@ static void teste_config(void)
     assert(strstr(d.avisos[0], "periodo nao informado") != NULL);
     estado_liberar(&e);
 
-    /* Arquivo ruim: TODOS os erros sao reportados de uma vez (cor, duracao,
-     * id repetido) e nada fica alocado. */
+    /* Arquivo com campos ruins CARREGA (req. 3.3.7; os arquivos do
+     * professor tem erros de proposito): um aviso por problema, cada campo
+     * com o valor usado. Cor -> padrao; duracao "abc" -> 1 (minimo);
+     * id repetido -> "<id>_<linha>". */
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto("RM;2;1\n1;XYZ;0;1;4\n2;;0;abc;4\n3;;0;1;4\n3;;0;1;4",
-                                 &e, &d) == 0);
-    assert(d.n_erros == 3);
-    assert(e.tarefas == NULL && e.cpus == NULL && e.ntarefas == 0);
+                                 &e, &d) == 1);
+    assert(d.n_erros == 0 && d.n_avisos == 3 && e.ntarefas == 4);
+    assert(e.tarefas[0].r == PADRAO_COR_R && e.tarefas[0].g == PADRAO_COR_G);
+    assert(e.tarefas[1].duracao == 1 && strstr(d.avisos[1], "usado 1"));
+    assert(strcmp(e.tarefas[3].id, "3_5") == 0 && strstr(d.avisos[2], "repetido"));
+    estado_liberar(&e);
 
+    /* Continua ERRO so o que nao tem valor adequado: vazio, sem tarefas e
+     * binario (caractere de controle). */
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto("", &e, &d) == 0 && d.n_erros == 1);
     memset(&d, 0, sizeof d);
-    assert(config_carregar_texto("RM;2;0\n1;;0;1;4", &e, &d) == 0);   /* 0 CPUs */
-    memset(&d, 0, sizeof d);
     assert(config_carregar_texto("RM;2;1\n", &e, &d) == 0);           /* sem tarefas */
-
-    /* Periodo que nao e numero e ERRO (3.3), e a mensagem traz o numero da
-     * linha contando as linhas em branco, para bater com o editor do
-     * usuario. (Periodo negativo deixou de ser erro: e esporadica, B 1.3.) */
     memset(&d, 0, sizeof d);
-    assert(config_carregar_texto("RM;2;1\n\n1;;0;1;x", &e, &d) == 0);
-    assert(d.n_erros == 1 && strstr(d.erros[0], "linha 3") != NULL);
+    assert(config_carregar_texto("RM;2;1\n1;;0;1;4\x01\x02", &e, &d) == 0);
+    assert(d.n_erros == 1 && strstr(d.erros[0], "nao parece texto"));
+
+    /* 0 CPUs: aviso, e vale o minimo (1). */
+    memset(&d, 0, sizeof d);
+    assert(config_carregar_texto("RM;2;0\n1;;0;1;4", &e, &d) == 1);
+    assert(e.ncpus == 1 && d.n_erros == 0 && strstr(d.avisos[0], "qtde_cpus"));
+    estado_liberar(&e);
+
+    /* Periodo que nao e numero: aviso com o padrao (0, aperiodica), e a
+     * mensagem traz o numero da linha contando as linhas em branco, para
+     * bater com o editor do usuario. */
+    memset(&d, 0, sizeof d);
+    assert(config_carregar_texto("RM;2;1\n\n1;;0;1;x", &e, &d) == 1);
+    assert(d.n_erros == 0 && strstr(d.avisos[0], "linha 3") != NULL);
+    assert(e.tarefas[0].tipo == TIPO_APERIODICA);
+    estado_liberar(&e);
 
     /* [6.2] Lista da esporadica: instantes RELATIVOS ao ingresso viram tick
      * ABSOLUTO (ingresso 10: 0,5,12 -> 10,15,22), com espacos aceitos. Os 3
@@ -354,10 +370,12 @@ static void teste_config(void)
     assert(strcmp(e.tarefas[1].eventos, "0, 5 ,12") == 0); /* o texto fica inteiro */
     estado_liberar(&e);
 
-    /* [6.2] ERRO so quando o pedaco nao e um instante ("x", negativo), e a
-     * mensagem cita o pedaco ruim (e nao o id no lugar dele). */
+    /* [6.2] Pedaco que nao e instante ("x", negativo, "5a"): so ELE e
+     * ignorado, com aviso que cita o pedaco ruim (e nao o id no lugar
+     * dele). Sem nenhum instante bom ("-3"), a esporadica e ignorada. */
     {
         static const char *ruins[] = {"0,x", "-3", "0,5a"};
+        static const int sobram[] = {1, 0, 1};
         static char linha[2048];
         int k, pos;
 
@@ -365,11 +383,14 @@ static void teste_config(void)
         {
             snprintf(linha, sizeof linha, "RM;0;1\n1;;0;1;4\ne1;;10;1;-5;;%s", ruins[k]);
             memset(&d, 0, sizeof d);
-            assert(config_carregar_texto(linha, &e, &d) == 0 && d.n_erros == 1);
+            assert(config_carregar_texto(linha, &e, &d) == 1 && d.n_erros == 0);
+            assert(e.ntarefas == 1 + sobram[k]);
+            estado_liberar(&e);
         }
         memset(&d, 0, sizeof d);
-        assert(config_carregar_texto("RM;0;1\n1;;0;1;4\ne1;;0;1;-5;;0,x", &e, &d) == 0);
-        assert(strstr(d.erros[0], "evento \"x\"") != NULL);
+        assert(config_carregar_texto("RM;0;1\n1;;0;1;4\ne1;;0;1;-5;;0,x", &e, &d) == 1);
+        assert(strstr(d.avisos[0], "evento \"x\"") != NULL);
+        estado_liberar(&e);
 
         /* Arquivo no formato do enunciado nunca e recusado (req. 3.3.7):
          * fora de ordem e ORDENADA com aviso; ",," e virgula no fim sao
@@ -470,19 +491,24 @@ static void teste_config(void)
     assert(strcmp(e.tarefas[1].id, "BS_01") == 0 && strcmp(e.tarefas[2].id, "7") == 0);
     estado_liberar(&e);
 
-    /* "T06" e "t06" sao o MESMO id (3.3.2): a segunda linha e recusada. */
+    /* "T06" e "t06" sao o MESMO id (3.3.2): a segunda vira "T06_3". */
     memset(&d, 0, sizeof d);
-    assert(config_carregar_texto("RM;0;1\nt06;;0;1;4\nT06;;0;1;4", &e, &d) == 0);
-    assert(d.n_erros == 1 && strstr(d.erros[0], "repetido") != NULL);
+    assert(config_carregar_texto("RM;0;1\nt06;;0;1;4\nT06;;0;1;4", &e, &d) == 1);
+    assert(d.n_erros == 0 && strstr(d.avisos[0], "repetido") != NULL);
+    assert(e.ntarefas == 2 && strcmp(e.tarefas[1].id, "T06_3") == 0);
+    estado_liberar(&e);
 
-    /* Ids recusados, cada um com o seu motivo: vazio, caractere proibido
-     * (espaco no meio) e maior que 15 letras. */
+    /* Ids consertados, cada um com aviso: vazio -> "L<linha>", caractere
+     * proibido -> '_', maior que 15 letras -> cortado. */
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto("RM;0;1\n;;0;1;4\nt 1;;0;1;4\n"
-                                 "abcdefghijklmnop;;0;1;4", &e, &d) == 0);
-    assert(d.n_erros == 3);
-    assert(strstr(d.erros[0], "vazio") && strstr(d.erros[1], "letras") &&
-           strstr(d.erros[2], "15"));
+                                 "abcdefghijklmnop;;0;1;4", &e, &d) == 1);
+    assert(d.n_erros == 0 && d.n_avisos == 3 && e.ntarefas == 3);
+    assert(strcmp(e.tarefas[0].id, "L2") == 0 && strcmp(e.tarefas[1].id, "t_1") == 0 &&
+           strcmp(e.tarefas[2].id, "abcdefghijklmno") == 0);
+    assert(strstr(d.avisos[0], "vazio") && strstr(d.avisos[1], "letras") &&
+           strstr(d.avisos[2], "15"));
+    estado_liberar(&e);
 
     printf("autoteste: arquivo de configuracao ... ok\n");
 }
@@ -497,14 +523,15 @@ static void teste_sim_iniciar(void)
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto("RM;2;1\n1;;0;2;5\n2;;3;1;4", &e, &d) == 1);
 
-    /* Algoritmo inexistente: erro com a lista dos disponiveis, e a
-     * simulacao que ja existia NAO pode ser tocada. */
+    /* Algoritmo inexistente NAO recusa (req. 3.3.7): aviso com a lista dos
+     * disponiveis, e a simulacao roda com o padrao (RM). */
     memset(&s, 0, sizeof s);
-    s.n_hist = 77;
     strcpy(e.algoritmo, "XYZ");
-    assert(sim_iniciar(&s, &e, &d) == 0);
-    assert(d.n_erros == 1 && strstr(d.erros[0], "XYZ") && strstr(d.erros[0], "EDF"));
-    assert(s.n_hist == 77);
+    assert(sim_iniciar(&s, &e, &d) == 1);
+    assert(d.n_erros == 0 && strstr(d.avisos[0], "XYZ") && strstr(d.avisos[0], "EDF"));
+    assert(s.esc == escalonador_buscar(PADRAO_ALGORITMO));
+    assert(strcmp(s.atual.algoritmo, PADRAO_ALGORITMO) == 0);
+    sim_liberar(&s);
 
     /* Algoritmo valido (em minusculas): historico comeca no tick 0, e a
      * tarefa que ingressa em 0 ja foi ativada; a que ingressa em 3, nao. */
@@ -521,11 +548,8 @@ static void teste_sim_iniciar(void)
     /* Copia independente: liberar o Estado original nao afeta a simulacao. */
     assert(s.atual.tarefas != e.tarefas);
 
-    /* Carregar POR CIMA de uma simulacao que ja existe: um arquivo recusado
-     * nao apaga a anterior; um arquivo aceito substitui (e libera) a antiga. */
-    strcpy(e.algoritmo, "xyz");
-    assert(sim_iniciar(&s, &e, &d) == 0);
-    assert(s.esc == escalonador_buscar("RM") && s.n_hist == 1 && s.atual.ntarefas == 2);
+    /* Carregar POR CIMA de uma simulacao que ja existe: o arquivo novo
+     * substitui (e libera) a antiga. */
     strcpy(e.algoritmo, "edf");
     assert(sim_iniciar(&s, &e, &d) == 1);
     assert(s.esc == escalonador_buscar("EDF") && s.n_hist == 1 && s.atual.ntarefas == 2);

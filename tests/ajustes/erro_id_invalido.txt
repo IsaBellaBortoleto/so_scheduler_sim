@@ -1,7 +1,8 @@
-# ESPERADO: recusado, com um erro por linha ruim:
-#   linha 6: id vazio
-#   linha 7: id "t 1" so pode ter letras, numeros, '_' e '-'
-#   linha 8: id "abcdefghijklmnop" passa de 15 caracteres
+# ESPERADO: carrega, com um aviso por linha ruim e o id consertado:
+#   linha 7: id vazio; usado "L7"
+#   linha 8: id "t 1" invalido; usado "t_1"
+#   linha 9: id "abcdefghijklmnop" (16 letras) invalido; usado "abcdefghijklmno"
+# e mais 1 aviso do teste de escalonabilidade (t1 recusada, U = 0,760).
 RM;0;1
 ;E63946;0;1;4;4
 t 1;457B9D;0;1;5;5

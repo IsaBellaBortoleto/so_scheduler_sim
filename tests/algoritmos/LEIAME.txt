@@ -65,9 +65,11 @@ Os cinco terminam no tick 184. O que apontar em cada linha:
 ROTEIRO DA DEFESA (uns 5 minutos)
 ---------------------------------
 1. Abrir o simulador e carregar demo_config.txt.
-   -> recusado: 'algoritmo "FIFO" nao existe (disponiveis: RM, EDF). Para
-      usa-lo, adicione-o em "novo algoritmo" e carregue o arquivo de novo.'
-   Dizer: o simulador so conhece RM e EDF; o FIFO ainda nao existe.
+   -> aviso: 'algoritmo "FIFO" nao existe (disponiveis: RM, EDF); usado RM.
+      Para usa-lo, adicione-o em "novo algoritmo" e carregue o arquivo de
+      novo.' A simulacao roda com RM.
+   Dizer: o simulador so conhece RM e EDF; o FIFO ainda nao existe. Erro no
+   arquivo nunca impede a simulacao: avisa e usa um valor adequado.
 
 2. CAMINHO 1 - arquivo: "+ novo" > "importar .txt" > FIFO.txt.
    -> o dialogo fecha, aparece "Algoritmo FIFO adicionado" e o FIFO entra

@@ -1,4 +1,4 @@
-# ESPERADO: recusado. O algoritmo XYZ nao existe (de fabrica so RM e EDF) e a
-# mensagem orienta a cria-lo em "novo algoritmo".
+# ESPERADO: carrega com 1 aviso e simula com RM. O algoritmo XYZ nao existe
+# (de fabrica so RM e EDF) e o aviso orienta a cria-lo em "novo algoritmo".
 XYZ;2;2
 1;E63946;0;2;6;6

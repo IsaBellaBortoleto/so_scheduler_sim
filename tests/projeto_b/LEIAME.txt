@@ -59,8 +59,10 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
                             (ticks 3 e 5, depois da 2a e1 no 4); nenhum
                             prazo perdido; fim no tick 56
 
-erro_01_lista_eventos.txt   observado: recusado com 2 erros (linhas 8 e 9:
-                            "x" e "-3" nao sao instantes)
+erro_01_lista_eventos.txt   observado (07/12): carrega com 4 avisos; "x" e
+                            "-3" nao sao instantes e so eles sao ignorados;
+                            a e2 fica sem instante e e ignorada. Fim no
+                            tick 37 (antes: recusado com 2 erros)
 
 SERVIDORES (kanban 7, da Ana): "esperado" vem do livro ou do professor e
 vale de criterio de pronto do grupo 7. Ate o 7.1 o id do servidor nao e

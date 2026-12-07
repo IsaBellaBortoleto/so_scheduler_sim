@@ -12,14 +12,19 @@ id_texto.txt                     ids t10, t2, BS_01, t1 e 7, fora de ordem
                                  o id "T10" altera a tarefa "t10"; termina no
                                  tick 109
 
-erro_id_repetido_maiusculas.txt  'linha 5: id "T06" repetido (ja usado por "t06")'
+Desde 07/12 id ruim nao recusa o arquivo: e consertado, com aviso (req.
+3.3.7; os arquivos do professor tem erros de proposito).
 
-erro_id_invalido.txt             tres erros, um por linha ruim:
-                                 'linha 6: id vazio'
-                                 'linha 7: id "t 1" so pode ter letras, numeros,
-                                 '_' e '-''
-                                 'linha 8: id "abcdefghijklmnop" passa de 15
-                                 caracteres'
+erro_id_repetido_maiusculas.txt  aviso: 'linha 5: id "T06" repetido (ja usado
+                                 por "t06"); usado "T06_5"'. Fim no tick 46
+
+erro_id_invalido.txt             um aviso por linha ruim, com o id usado:
+                                 'linha 7: id vazio; usado "L7"'
+                                 'linha 8: id "t 1" invalido (...); usado "t_1"'
+                                 'linha 9: id "abcdefghijklmnop" invalido (...);
+                                 usado "abcdefghijklmno"'
+                                 mais 1 aviso do teste de escalonabilidade
+                                 (t1 recusada). Fim no tick 55
 
 REGRESSAO DO PROJETO A (tests/projeto_a), conferida em 13/11/2026 depois do
 ajuste: os 18 arquivos 01 a 16 terminam nos mesmos ticks de antes (282, 922,

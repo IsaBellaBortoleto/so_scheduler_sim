@@ -151,21 +151,28 @@ ARQUIVOS QUE DEVEM CARREGAR
                             aviso (nenhum servidor); fim no tick 3
 
 
-ARQUIVOS FEITOS PARA FALHAR (devem ser recusados com mensagem clara)
---------------------------------------------------------------------
+ARQUIVOS COM ERRO
+-----------------
+Desde 07/12 so e RECUSADO o arquivo sem valor adequado para usar (01, 02 e
+08). Os outros tem erro de campo, que vira AVISO com o valor usado, e a
+simulacao roda (req. 3.3.7: os arquivos de teste do professor tem erros de
+proposito). Os nomes "erro_" ficaram para nao quebrar as referencias.
 
-erro_01_vazio.txt                "arquivo vazio"
-erro_02_so_cabecalho.txt         "nenhuma tarefa para simular"
+erro_01_vazio.txt                recusado: "arquivo vazio"
+erro_02_so_cabecalho.txt         recusado: "nenhuma tarefa para simular"
 erro_03_algoritmo_inexistente.txt
-                                 'algoritmo "XYZ" nao existe (disponiveis: RM, EDF).
-                                 Para usa-lo, adicione-o em "novo algoritmo" e
-                                 carregue o arquivo de novo.'
+                                 aviso: 'algoritmo "XYZ" nao existe (disponiveis:
+                                 RM, EDF); usado RM. Para usa-lo, adicione-o em
+                                 "novo algoritmo" e carregue o arquivo de novo.'
                                  (a lista cresce se o usuario ja criou algoritmos)
-erro_04_zero_cpus.txt            'linha 2: qtde_cpus invalido "0" ...'
-erro_05_campos_invalidos.txt     os 3 erros de uma vez, cada um com a linha,
-                                 e 1 aviso (a esporadica sem lista, linha 7;
-                                 no Projeto A o periodo negativo era o 4o erro)
-erro_06_id_repetido.txt          'linha 4: id "1" repetido (ja usado por "1")'
+erro_04_zero_cpus.txt            aviso: 'linha 3: qtde_cpus invalido "0" (esperado
+                                 um inteiro >= 1); usado 1'
+erro_05_campos_invalidos.txt     4 avisos de uma vez, cada um com a linha e o
+                                 valor usado: ingresso "abc" -> 0, cor ZZZZZZ ->
+                                 padrao, duracao 0 -> 1, esporadica sem lista
+                                 ignorada. Fim no tick 57
+erro_06_id_repetido.txt          aviso: 'linha 5: id "1" repetido (ja usado por
+                                 "1"); usado "1_5"'. Fim no tick 84
 erro_08_binario.txt              3000 bytes aleatorios (o "arquivo que nao e
                                  texto"): "o arquivo escolhido nao e um
                                  arquivo de texto; escolha o .txt de

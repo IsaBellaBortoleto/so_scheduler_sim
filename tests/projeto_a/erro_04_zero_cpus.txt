@@ -1,3 +1,4 @@
-# ESPERADO: recusado. A quantidade de CPUs vai de 1 a N.
+# ESPERADO: carrega com 1 aviso e simula com 1 CPU. A quantidade de CPUs
+# vai de 1 a N: abaixo disso vale o minimo.
 RM;2;0
 1;E63946;0;2;6;6
