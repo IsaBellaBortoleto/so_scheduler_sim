@@ -1028,20 +1028,21 @@ static void listar_algoritmos(char *lista, size_t tam)
 
 int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
 {
-    /* A busca vem ANTES de mexer em 's': se o algoritmo não existe, a
-     * simulação que já estava carregada continua intacta. */
+    /* Algoritmo que não existe NÃO recusa o arquivo (req. 3.3.7; os
+     * arquivos do professor têm erros de propósito): simula com o padrão,
+     * e o aviso diz o que veio, o que é aceito e o que fazer -- o algoritmo
+     * pode ser criado pelo usuário (req. 4.2 e 5). */
     const Escalonador *esc = escalonador_buscar(inicial->algoritmo);
     if (esc == NULL)
     {
-        /* Erro claro (requisito 5): diz o que veio, o que é aceito e o que
-         * fazer -- o algoritmo pode ser criado pelo usuário (req. 4.2). */
         char lista[128];
         listar_algoritmos(lista, sizeof lista);
-        diag_erro(d, "algoritmo \"%s\" nao existe (disponiveis: %s). "
-                     "Para usa-lo, adicione-o em \"novo algoritmo\" "
-                     "e carregue o arquivo de novo.",
-                  inicial->algoritmo, lista);
-        return 0;
+        diag_aviso(d, "algoritmo \"%s\" nao existe (disponiveis: %s); usado %s. "
+                      "Para usa-lo, adicione-o em \"novo algoritmo\" "
+                      "e carregue o arquivo de novo.",
+                   inicial->algoritmo, lista, PADRAO_ALGORITMO);
+        strcpy(inicial->algoritmo, PADRAO_ALGORITMO);
+        esc = escalonador_buscar(PADRAO_ALGORITMO);
     }
 
     /* Começa limpo. Se já havia uma simulação (o usuário carregou um

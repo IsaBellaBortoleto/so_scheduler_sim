@@ -276,27 +276,37 @@ static int campo_cor(const char *txt, TCB *t)
  * split_campos), então nenhum evento é perdido. */
 #define MAX_CAMPOS 7
 
+/* Índice da tarefa já lida com o mesmo id (sem diferenciar maiúsculas,
+ * req. 3.3.2), ou -1. */
+static int id_repetido(const Estado *e, const char *id)
+{
+    for (int i = 0; i < e->ntarefas; i++)
+        if (str_igual_ci(e->tarefas[i].id, id))
+            return i;
+    return -1;
+}
+
 /* Converte o texto de um campo em número, que tem que ser um inteiro
- * >= minimo. Campo vazio => devolve 'padrao', sem erro (req. 3.2).
- * Em caso de erro registra o diagnóstico e zera *ok (nunca põe 1:
- * assim vários campos da mesma linha acumulam no mesmo *ok).
- * A mensagem diz a linha, o campo, o que foi lido e o que era esperado
- * (req. 3.3.6). */
+ * >= minimo. Campo vazio => devolve 'padrao', sem aviso (req. 3.2).
+ * Valor inválido NÃO recusa o arquivo (req. 3.3.7; os arquivos de teste do
+ * professor têm erros de propósito): vira AVISO e usa o padrão, ou o
+ * mínimo se o padrão estiver abaixo dele (duração: padrão 0, mínimo 1).
+ * A mensagem diz a linha, o campo, o que foi lido, o que era esperado e o
+ * valor usado (req. 3.3.6). */
 static int campo_int_min(Diagnostico *d, int linha, const char *nome,
-                         const char *txt, int padrao, int minimo, int *ok)
+                         const char *txt, int padrao, int minimo)
 {
     int valor = padrao;
     int leu = (*txt == '\0') || ler_inteiro(txt, &valor);
 
-    /* Dois motivos de erro: não é número ("abc"), ou é número mas abaixo
-     * do mínimo (ex.: duração 0, período -5). */
+    /* Dois motivos: não é número ("abc"), ou é número abaixo do mínimo
+     * (ex.: duração 0, 0 CPUs). */
     if (!leu || valor < minimo)
     {
-        diag_erro(d, "linha %d: %s invalido \"%s\" (esperado um inteiro >= %d)",
-                  linha, nome, txt, minimo);
-        *ok = 0;
+        valor = padrao > minimo ? padrao : minimo;
+        diag_aviso(d, "linha %d: %s invalido \"%s\" (esperado um inteiro >= %d); usado %d",
+                   linha, nome, txt, minimo, valor);
     }
-
     return valor;
 }
 
@@ -316,8 +326,7 @@ static int comparar_int(const void *a, const void *b)
  * 'texto' é o campo do arquivo INTEIRO (não o t->eventos, que é cortado em
  * 255 caracteres para a tela): nenhum instante se perde. O corte é feito
  * nele mesmo; o parser não usa esse campo depois daqui.
- * Devolve 1 se a lista é válida (n_instantes pode ser 0: lista vazia); 0
- * se não, com o ERRO em d e t->instantes liberado.
+ * Devolve 1 (n_instantes pode ser 0: lista vazia); 0 só sem memória.
  *
  * O enunciado define só "instante01,instante02,...". Para nunca recusar um
  * arquivo nesse formato (req. 3.3.7), tudo que tem um sentido claro é
@@ -327,8 +336,9 @@ static int comparar_int(const void *a, const void *b)
  *     ocorrências consecutivas no TEMPO);
  *   - pedaço vazio (",," ou vírgula no fim): ignorado, como espaços e
  *     linhas em branco (req. 3.3.6) e o ';' final (3.3.3).
- * ERRO só quando o pedaço não é um instante: "x", negativo, ou ingresso +
- * instante acima de INT_MAX. Instantes iguais ("5,5") passam daqui: quem
+ *   - pedaço que não é instante ("x", negativo, ou ingresso + instante
+ *     acima de INT_MAX): só ESSE pedaço é ignorado, com aviso.
+ * Instantes iguais ("5,5") passam daqui: quem
  * acusa é o intervalo mínimo (6.3). */
 static int ler_lista_eventos(Diagnostico *d, int linha, TCB *t, char *texto)
 {
@@ -361,26 +371,21 @@ static int ler_lista_eventos(Diagnostico *d, int linha, TCB *t, char *texto)
 
         if (!ler_inteiro(txt, &valor) || valor < 0)
         {
-            diag_erro(d, "linha %d: tarefa \"%s\": evento \"%s\" invalido (esperado um inteiro >= 0)",
-                      linha, t->id, txt);
-            break;
+            diag_aviso(d, "linha %d: tarefa \"%s\": evento \"%s\" invalido (esperado um "
+                          "inteiro >= 0); ignorado",
+                       linha, t->id, txt);
+            continue;
         }
         /* Testa antes de somar: estouro de int é comportamento indefinido. */
         if (valor > INT_MAX - t->ingresso)
         {
-            diag_erro(d, "linha %d: tarefa \"%s\": evento %d grande demais", linha, t->id, valor);
-            break;
+            diag_aviso(d, "linha %d: tarefa \"%s\": evento %d grande demais; ignorado",
+                       linha, t->id, valor);
+            continue;
         }
         if (t->n_instantes > 0 && t->ingresso + valor < t->instantes[t->n_instantes - 1])
             fora_de_ordem = 1;
         t->instantes[t->n_instantes++] = t->ingresso + valor;
-    }
-    if (pedaco != NULL) /* saiu pelo break: houve erro */
-    {
-        free(t->instantes);
-        t->instantes = NULL;
-        t->n_instantes = 0;
-        return 0;
     }
     if (fora_de_ordem)
     {
@@ -501,6 +506,20 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
     if (strncmp(conteudo, "\xEF\xBB\xBF", 3) == 0)
         conteudo += 3;
 
+    /* Arquivo binário (imagem, .exe...) continua ERRO: com os campos
+     * inválidos virando aviso, o lixo viraria tarefas inventadas. Texto não
+     * tem caractere de controle além de tab, CR e LF. */
+    for (const char *c = conteudo; *c; c++)
+    {
+        if ((unsigned char)*c < 0x20 && !isspace((unsigned char)*c))
+        {
+            diag_erro(d, "o arquivo nao parece texto (caractere de controle 0x%02X); "
+                         "esperado um .txt com algoritmo;quantum;qtde_cpus e as tarefas",
+                      (unsigned char)*c);
+            return 0;
+        }
+    }
+
     /* A leitura corta o texto no lugar (troca '\n' e ';' por '\0'), e o
      * 'conteudo' é const: por isso uma cópia. */
     copia = malloc(strlen(conteudo) + 1);
@@ -519,7 +538,7 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
     {
         char *campos[MAX_CAMPOS];
         char *txt;
-        int n, i, ok = 1;
+        int n, i;
         TCB t;
 
         prox = strchr(linha, '\n');
@@ -549,9 +568,8 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
              * escrito além do fim dele. */
             if (strlen(campos[0]) >= sizeof e->algoritmo)
             {
-                diag_erro(d, "linha %d: nome de algoritmo longo demais \"%s\"",
-                          num, campos[0]);
-                valido = 0;
+                diag_aviso(d, "linha %d: nome de algoritmo longo demais \"%s\"; usado %s",
+                           num, campos[0], PADRAO_ALGORITMO);
             }
             else if (*campos[0] != '\0')
             {
@@ -560,10 +578,10 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
             }
 
             e->quantum = campo_int_min(d, num, "quantum", campos[1],
-                                       PADRAO_QUANTUM, 0, &valido);
+                                       PADRAO_QUANTUM, 0);
 
             e->ncpus = campo_int_min(d, num, "qtde_cpus", campos[2],
-                                     PADRAO_CPUS, 1, &valido);
+                                     PADRAO_CPUS, 1);
 
             continue;
         }
@@ -584,10 +602,9 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
         if (*campos[4] != '\0' &&
             (!ler_inteiro(campos[4], &t.periodo) || t.periodo == INT_MIN))
         {
-            diag_erro(d, "linha %d: periodo invalido \"%s\" (esperado um inteiro: "
-                         ">0 periodica, 0 aperiodica, <0 esporadica)",
-                      num, campos[4]);
-            ok = 0;
+            diag_aviso(d, "linha %d: periodo invalido \"%s\" (esperado um inteiro: "
+                          ">0 periodica, 0 aperiodica, <0 esporadica); usado %d",
+                       num, campos[4], PADRAO_PERIODO);
             t.periodo = PADRAO_PERIODO; /* nada abaixo faz conta com INT_MIN */
         }
         t.tipo = t.periodo > 0    ? TIPO_PERIODICA
@@ -597,47 +614,44 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
         /* [6.1] Período em branco vira 0 pelo padrão (req. 3.2), e 0 agora é
          * uma APERIÓDICA de verdade. Como o usuário pode só ter esquecido o
          * campo, avisa. O 0 ESCRITO é intencional: sem aviso. */
-        if (ok && *campos[4] == '\0')
+        if (*campos[4] == '\0')
             diag_aviso(d,
                        "linha %d: tarefa \"%s\": periodo nao informado; "
                        "padrao 0, tratada como aperiodica",
                        num, campos[0]);
 
-        /* ID da tarefa: TEXTO (ex. "t06"), e não número. Três recusas, cada
-         * uma com a linha e o motivo (req. 3.3.6):
-         *   - vazio;
-         *   - maior que o campo do TCB (MAX_ID - 1 letras): cortar em
-         *     silêncio poderia transformar dois ids diferentes no mesmo;
-         *   - com caractere fora de letras, números, '_' e '-'. Com esse
+        /* ID da tarefa: TEXTO (ex. "t06"), e não número. Id ruim não recusa
+         * o arquivo (req. 3.3.7): é CONSERTADO, com aviso que diz a linha e
+         * o id usado (req. 3.3.6):
+         *   - vazio            -> "L<linha>";
+         *   - caractere fora de letras, números, '_' e '-' -> '_'. Com esse
          *     alfabeto o id nunca precisa de escape: vai direto para o
-         *     JSON, para o SVG do Gantt e para o pedido de edição.
-         * strspn devolve quantos caracteres do COMEÇO de txt pertencem à
-         * lista: se for o texto inteiro (n), todos são permitidos.
-         * O id é guardado como foi escrito; maiúsculas só são ignoradas
-         * nas comparações (req. 3.3.2). */
+         *     JSON, para o SVG do Gantt e para o pedido de edição;
+         *   - maior que o campo do TCB (MAX_ID - 1 letras) -> cortado.
+         * Se o conserto gerar um id repetido, quem acusa é a checagem de id
+         * repetido, mais abaixo. O id é guardado como foi escrito;
+         * maiúsculas só são ignoradas nas comparações (req. 3.3.2). */
         {
             const char *txt = campos[0];
-            size_t n = strlen(txt);
-            if (n == 0)
+            const char *ok_chars = "abcdefghijklmnopqrstuvwxyz"
+                                   "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+
+            if (*txt == '\0')
             {
-                diag_erro(d, "linha %d: id vazio", num);
-                ok = 0;
-            }
-            else if (n >= sizeof t.id)
-            {
-                diag_erro(d, "linha %d: id \"%s\" passa de %d caracteres",
-                          num, txt, MAX_ID - 1);
-                ok = 0;
-            }
-            else if (strspn(txt, "abcdefghijklmnopqrstuvwxyz"
-                                 "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != n)
-            {
-                diag_erro(d, "linha %d: id \"%s\" so pode ter letras, numeros, '_' e '-'",
-                          num, txt);
-                ok = 0;
+                snprintf(t.id, sizeof t.id, "L%d", num);
+                diag_aviso(d, "linha %d: id vazio; usado \"%s\"", num, t.id);
             }
             else
-                strcpy(t.id, txt); /* cabe: n < sizeof t.id foi conferido acima */
+            {
+                snprintf(t.id, sizeof t.id, "%s", txt); /* corta se passar */
+                for (char *c = t.id; *c; c++)
+                    if (strchr(ok_chars, *c) == NULL)
+                        *c = '_';
+                if (strcmp(t.id, txt) != 0)
+                    diag_aviso(d, "linha %d: id \"%s\" invalido (ate %d letras, numeros, "
+                                  "'_' e '-'); usado \"%s\"",
+                               num, txt, MAX_ID - 1, t.id);
+            }
         }
 
         /* [7.1] Servidor: tipo pelo id; duracao = Cs e periodo = Ps
@@ -651,33 +665,25 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
 
         if (!campo_cor(campos[1], &t))
         {
-            diag_erro(d,
-                      "linha %d: cor invalida \"%s\" (esperado RRGGBB em hexadecimal)",
-                      num, campos[1]);
-            ok = 0;
+            diag_aviso(d,
+                       "linha %d: cor invalida \"%s\" (esperado RRGGBB em hexadecimal); "
+                       "usada a cor padrao",
+                       num, campos[1]);
+            campo_cor("", &t);
         }
 
-        t.ingresso = campo_int_min(d, num, "ingresso", campos[2],
-                                   0, 0, &ok);
+        t.ingresso = campo_int_min(d, num, "ingresso", campos[2], 0, 0);
         /* A 1ª chegada é no ingresso (a esporádica troca pelo 1º instante
          * da lista, mais abaixo); as seguintes, agendar_proxima (kernel.c). */
         t.proxima_ativacao = t.ingresso;
 
-        t.duracao = campo_int_min(d, num, "duracao", campos[3],
-                                  0, 1, &ok);
+        t.duracao = campo_int_min(d, num, "duracao", campos[3], 0, 1);
 
         if (t.periodo > 0)
         {
-            int ok_prazo = 1;
+            t.prazo = campo_int_min(d, num, "prazo", campos[5], t.periodo, 0);
 
-            t.prazo = campo_int_min(d, num, "prazo", campos[5],
-                                    t.periodo, 0, &ok_prazo);
-
-            if (!ok_prazo)
-            {
-                ok = 0;
-            }
-            else if (t.prazo == 0)
+            if (t.prazo == 0)
             {
                 /* Prazo 0 não faz sentido (venceria na própria chegada).
                  * Vale o período, como no RM (Di = Pi), e o usuário é
@@ -695,12 +701,8 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
              * acima) e o 0 escrito também, com aviso. Aperiódica é soft:
              * vazio ou 0 = SEM prazo (tem_prazo, kernel.c). */
             int padrao = (t.tipo == TIPO_ESPORADICA) ? -t.periodo : 0;
-            int ok_prazo = 1;
-
-            t.prazo = campo_int_min(d, num, "prazo", campos[5], padrao, 0, &ok_prazo);
-            if (!ok_prazo)
-                ok = 0;
-            else if (t.prazo == 0 && padrao > 0)
+            t.prazo = campo_int_min(d, num, "prazo", campos[5], padrao, 0);
+            if (t.prazo == 0 && padrao > 0)
             {
                 diag_aviso(d,
                            "linha %d: tarefa \"%s\" com prazo 0; assumido prazo = |periodo| (%d)",
@@ -739,14 +741,16 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
         }
 
         /* [6.2] e [6.3] ESPORÁDICA: interpretar a lista e conferir o
-         * intervalo mínimo. Instante inválido é ERRO (reprova o arquivo).
-         * Lista vazia (nenhuma ocorrência) ou intervalo violado só IGNORAM
-         * esta tarefa, com aviso: o continue pula a linha sem mexer em
-         * 'valido'. Nos outros tipos a lista é só guardada, como no A. */
-        if (ok && t.tipo == TIPO_ESPORADICA)
+         * intervalo mínimo. Lista vazia (nenhuma ocorrência) ou intervalo
+         * violado só IGNORAM esta tarefa, com aviso. Nos outros tipos a
+         * lista é só guardada, como no A. */
+        if (t.tipo == TIPO_ESPORADICA)
         {
-            if (!ler_lista_eventos(d, num, &t, campos[6]))
-                ok = 0;
+            if (!ler_lista_eventos(d, num, &t, campos[6])) /* sem memória */
+            {
+                valido = 0;
+                continue;
+            }
             else if (t.n_instantes == 0 || !intervalo_minimo_ok(d, num, &t))
             {
                 if (t.n_instantes == 0)
@@ -760,26 +764,30 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
                 t.proxima_ativacao = t.instantes[0];
         }
 
-        /* id duplicado invalida a tarefa (mas nao aborta o parse das demais).
-         * str_igual_ci: "T06" e "t06" sao O MESMO id (req. 3.3.2). */
-        for (i = 0; ok && i < e->ntarefas; i++)
+        /* Id repetido não recusa o arquivo (req. 3.3.7): a tarefa ganha o
+         * id "<id>_<linha>", com aviso. str_igual_ci: "T06" e "t06" são O
+         * MESMO id (req. 3.3.2). Se nem assim ficar único (caso
+         * artificial), só esta linha é ignorada. */
+        int k = id_repetido(e, t.id);
+        if (k >= 0)
         {
-            if (str_igual_ci(e->tarefas[i].id, t.id))
-            {
-                diag_erro(d, "linha %d: id \"%s\" repetido (ja usado por \"%s\")",
-                          num, t.id, e->tarefas[i].id);
-                ok = 0;
-            }
-        }
-        /* Algum campo desta linha falhou: a tarefa fica de fora, mas a
-         * leitura continua, para mostrar os erros das outras linhas. */
-        if (!ok)
-        {
-            free(t.instantes); /* NULL se não chegou a alocar */
-            valido = 0;
-            continue;
-        }
+            char novo[MAX_ID];
+            int sufixo = snprintf(NULL, 0, "_%d", num);
 
+            snprintf(novo, sizeof novo, "%.*s_%d",
+                     (int)sizeof novo - 1 - sufixo, t.id, num);
+            if (id_repetido(e, novo) >= 0)
+            {
+                diag_aviso(d, "linha %d: id \"%s\" repetido (ja usado por \"%s\"); "
+                              "tarefa ignorada",
+                           num, t.id, e->tarefas[k].id);
+                free(t.instantes);
+                continue;
+            }
+            diag_aviso(d, "linha %d: id \"%s\" repetido (ja usado por \"%s\"); usado \"%s\"",
+                       num, t.id, e->tarefas[k].id, novo);
+            strcpy(t.id, novo);
+        }
         /* vetor de tarefas cresce dobrando a capacidade (amortizado O(1)) */
         if (e->ntarefas == capacidade)
         {
