@@ -272,8 +272,15 @@ static int foi_a_ultima_execucao(const TCB *t)
  * CPU das periódicas e invalidariam o teste de escalonabilidade.
  * SEM servidor (professor 26/11): elas concorrem DIRETO com as periódicas.
  * A prioridade delas: valor_em (escalonador.c).
- * TODO [7.7]: TIPO_SERVIDOR também entra (o servidor É uma periódica), mas
- * só com capacidade > 0 e tarefa para atender (servidor_pode_executar). */
+ * COMO O ESCALONADOR VÊ O SERVIDOR (pergunta da defesa): o TCB do servidor
+ * NUNCA entra na disputa; ele é só o "caixa" da capacidade (professor
+ * 03/12). Quem ocupa a CPU é a aperiódica/esporádica PRESA a ele
+ * (t->servidor, marcado em servidores_pegar_da_fila), e só enquanto o
+ * servidor pode executar (servidor_pode_executar: capacidade > 0; no BS,
+ * nenhuma periódica pronta). Uma vez presa, a aperiódica disputa a CPU
+ * como qualquer candidata: o escalonar() ordena todas juntas.
+ * TODO [7.7]: ela ainda disputa com os campos DELA; o certo é com os do
+ * servidor (período no RM, prazo no EDF). */
 static int servidor_pode_executar(const Estado *e, int srv_idx); /* [7.7] */
 
 static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
@@ -294,8 +301,9 @@ static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
 }
 
 /* Há algum servidor no arquivo? Decide se aperiódica e esporádica esperam
- * na fila de aperiódicas (com servidor) ou concorrem direto (sem).
- * Enquanto o parser não cria servidor ([7.1]) devolve sempre 0. */
+ * na fila de aperiódicas (com servidor) ou concorrem direto (sem). O
+ * servidor é reconhecido no config.c pelo id (BS, PS, DS ou SS + número,
+ * servidor_pelo_id). */
 static int existe_servidor(const Estado *e)
 {
     for (int i = 0; i < e->ntarefas; i++)
@@ -854,6 +862,9 @@ static void escalonar(Simulacao *s)
     int candidatos[e->ntarefas];
     int n_candidatos = 0;
 
+    /* 1a) [7.7] Aperiódica presa a um servidor que não pode mais executar
+     * (capacidade acabou; no BS, chegou periódica) sai da CPU e volta a
+     * PRONTA. Continua presa a ele (t->servidor) esperando a recarga. */
     for (int c = 0; c < e->ncpus; c++)
     {
         int idx = e->cpus[c].tarefa;
@@ -868,6 +879,8 @@ static void escalonar(Simulacao *s)
         }
     }
 
+    /* 1b) Candidatas: prontas e executando que podem disputar CPU
+     * (vai_para_fila_de_prontos decide o caso das aperiódicas). */
     for (int i = 0; i < e->ntarefas; i++)
     {
         if ((e->tarefas[i].estado == EST_PRONTA || e->tarefas[i].estado == EST_EXECUTANDO) &&
@@ -1026,6 +1039,10 @@ static void listar_algoritmos(char *lista, size_t tam)
     }
 }
 
+/* INICIAR — recebe o estado lido do arquivo (config.c) e prepara o tick 0:
+ * escolhe o algoritmo, roda o teste de escalonabilidade (tarefa reprovada
+ * vira RECUSADA, com aviso), calcula o limite de ticks e guarda a 1ª foto
+ * do histórico. Devolve 0 só em falta de memória. */
 int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
 {
     /* Algoritmo que não existe NÃO recusa o arquivo (req. 3.3.7; os
@@ -1285,6 +1302,10 @@ static int intervalo_novo_ok(const TCB *t, int minimo, char *motivo, int tam)
     return 1;
 }
 
+/* Valida e aplica UMA edição (estado, capacidade, exec_restante, duracao,
+ * periodo ou prazo). Toda recusa vem antes de mexer no TCB e escreve o
+ * porquê em 'motivo' (req. 3.4). O que vale para toda edição aceita (teste
+ * de escalonabilidade, foto do histórico) fica em sim_editar_tarefa. */
 static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo,
                           const char *valor, char *motivo, int motivo_tam)
 {
