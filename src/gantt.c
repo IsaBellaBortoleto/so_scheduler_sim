@@ -49,6 +49,21 @@ typedef enum {
                         * B 3): nunca executa; marcada no tick do ingresso  */
 } Marca;
 
+/* [9.1] O servidor i está ativo no tick t: alguma aperiódica/esporádica
+ * presa a ele (tarefa->servidor == i) está pronta ou executando. Contar a
+ * PRONTA mantém o retângulo inteiro quando uma periódica toma a CPU no meio
+ * do atendimento (o intervalo ativo do cap. 2.8). Só é chamada para linha
+ * de servidor (quem chama confere tipo == TIPO_SERVIDOR). */
+static int servidor_ativo(const Simulacao *s, int t, int i)
+{
+    const Estado *h = &s->historico[t];
+    for (int j = 0; j < h->ntarefas; j++)
+        if (h->tarefas[j].servidor == i &&
+            (h->tarefas[j].estado == EST_PRONTA || h->tarefas[j].estado == EST_EXECUTANDO))
+            return 1;
+    return 0;
+}
+
 /* Descobre os eventos da tarefa `i` no instante `t`, comparando
  * historico[t] com historico[t-1]. Devolve um conjunto de bits (1 << MARCA_x
  * para cada evento): um tick pode ter mais de um (ex.: término e chegada
@@ -105,8 +120,8 @@ static void ordem_por_id(const Estado *e, int *ordem)
     /* Insertion sort que já preenche: o índice i entra no fim e anda para
      * trás enquanto o id da vizinha for maior. Não usa qsort porque a
      * comparação precisa de e->tarefas, e o comparador do qsort não recebe
-     * contexto (só por variável global). Os ids são únicos (config.c recusa
-     * repetidos), então não há empate.*/
+     * contexto (só por variável global). Os ids são únicos (config.c
+     * renomeia o repetido), então não há empate.*/
     for (int i = 0; i < e->ntarefas; i++)
     {
         int j = i;
@@ -200,22 +215,71 @@ static const struct {
 };
 #define N_LEGENDA ((int)(sizeof LEGENDA / sizeof LEGENDA[0]))
 
+/* Número da CPU dentro da célula de quem executa (requisito geral 3).
+ * Texto preto em cor clara, branco em cor escura (luminância percebida,
+ * pesos da ITU-R BT.601). */
+static void texto_cpu(FILE *f, int x, int y, const TCB *a, const Estado *h)
+{
+    int claro = (a->r * 299 + a->g * 587 + a->b * 114) / 1000 > 150;
+
+    if (a->cpu < 0 || a->cpu >= h->ncpus)
+        return;
+    fprintf(f, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" "
+               "font-size=\"9\" fill=\"%s\">%d</text>\n",
+            x + CEL_W / 2, y + LIN_H / 2 + 3,
+            claro ? "black" : "white", h->cpus[a->cpu].id);
+}
+
 /* [9.1] Req. B 4: ver no Gantt quando o SERVIDOR executa e quando a
  * aperiódica executa. Esboço do professor (docs/gantt_sugestao_professor.png):
  * na linha do servidor, um retângulo de borda preta em todo o intervalo
  * ativo; dentro dele, as aperiódicas atendidas, cada uma com a sua cor e o
- * número da CPU; seta ↓ na entrada do servidor.
- * TODO [9.1]: implementar (tc = historico[t].tarefas[i]; só desenha se
- * tc->tipo == TIPO_SERVIDOR). */
+ * número da CPU; seta ↓ na entrada do servidor [9.2].
+ * Desenha UMA célula (o tick t) da linha do servidor i. O retângulo sai
+ * contínuo porque cada tick ativo desenha só as bordas de cima e de baixo;
+ * a esquerda vai no tick em que o intervalo começa e a direita no tick em
+ * que ele acaba. A linha do servidor não usa o desenho comum (gantt_svg):
+ * esta função é o único desenho dela. */
 static void desenhar_servidor(FILE *f, const Simulacao *s, int t, int i,
                               int x, int y)
 {
-    (void)f;
-    (void)s;
-    (void)t;
-    (void)i;
-    (void)x;
-    (void)y;
+    const Estado *h = &s->historico[t];
+    const char *L = "<line x1=\"%d\" y1=\"%d\" x2=\"%d\" y2=\"%d\" "
+                    "stroke=\"black\" stroke-width=\"2\"/>\n";
+    int comeca, acaba, n = 0, k = 0, alt;
+
+    if (!servidor_ativo(s, t, i))
+        return;
+    comeca = t == 0 || !servidor_ativo(s, t - 1, i);
+    acaba = t + 1 >= s->n_hist || !servidor_ativo(s, t + 1, i);
+    fprintf(f, L, x, y + 1, x + CEL_W, y + 1);                 /* em cima  */
+    fprintf(f, L, x, y + LIN_H - 1, x + CEL_W, y + LIN_H - 1); /* embaixo  */
+    if (comeca)
+        fprintf(f, L, x, y + 1, x, y + LIN_H - 1);             /* esquerda */
+    if (acaba)
+        fprintf(f, L, x + CEL_W, y + 1, x + CEL_W, y + LIN_H - 1); /* direita */
+
+    /* Dentro: as aperiódicas dele que EXECUTAM neste tick, cada uma na sua
+     * cor. Com N CPUs podem ser várias ao mesmo tempo (capacidade global,
+     * professor 03/12): a altura é dividida entre elas. Pronta não aparece
+     * aqui: ela já tem o contorno na própria linha. */
+    for (int j = 0; j < h->ntarefas; j++)
+        n += h->tarefas[j].servidor == i && h->tarefas[j].estado == EST_EXECUTANDO;
+    if (n == 0)
+        return;
+    alt = (LIN_H - 8) / n; /* 3 px de folga dentro da borda, em cima e embaixo */
+    for (int j = 0; j < h->ntarefas; j++)
+    {
+        const TCB *a = &h->tarefas[j];
+        if (a->servidor != i || a->estado != EST_EXECUTANDO)
+            continue;
+        fprintf(f, "<rect x=\"%d\" y=\"%d\" width=\"%d\" height=\"%d\" "
+                   "fill=\"#%02X%02X%02X\"/>\n",
+                x + 2, y + 4 + k * alt, CEL_W - 4, alt, a->r, a->g, a->b);
+        if (n == 1) /* uma só: cabe o número da CPU */
+            texto_cpu(f, x, y, a, h);
+        k++;
+    }
 }
 
 /* Uma célula de LIN_H - 4 de altura, com 2 px de folga em cima e embaixo. */
@@ -336,20 +400,16 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
             const TCB *tc = &h->tarefas[i];
             int x = MARG_E + (t - tick_ini) * CEL_W;
             int marcas = marca_em(s, t, i);
-
-            if (tc->estado == EST_EXECUTANDO)
+            /* [9.1] O servidor tem desenho próprio: retângulo de borda
+             * preta com as aperiódicas atendidas dentro. */
+            if (tc->tipo == TIPO_SERVIDOR)
+                desenhar_servidor(saida, s, t, i, x, y);
+            else if (tc->estado == EST_EXECUTANDO)
             {
                 char cor[8];
-                /* Texto preto em cor clara, branco em cor escura
-                 * (luminância percebida, pesos da ITU-R BT.601). */
-                int claro = (tc->r * 299 + tc->g * 587 + tc->b * 114) / 1000 > 150;
                 snprintf(cor, sizeof cor, "#%02X%02X%02X", tc->r, tc->g, tc->b);
                 celula(saida, x, y, cor, "#555");
-                if (tc->cpu >= 0 && tc->cpu < h->ncpus)
-                    fprintf(saida, "<text x=\"%d\" y=\"%d\" text-anchor=\"middle\" "
-                                   "font-size=\"9\" fill=\"%s\">%d</text>\n",
-                            x + CEL_W / 2, y + LIN_H / 2 + 3,
-                            claro ? "black" : "white", h->cpus[tc->cpu].id);
+                texto_cpu(saida, x, y, tc, h);
             }
             else if (tc->estado == EST_PRONTA)
                 celula(saida, x, y, "none", "#555");
@@ -357,10 +417,6 @@ int gantt_svg(const Simulacao *s, FILE *saida, int tick_ini, int tick_fim)
                 celula(saida, x, y, "url(#susp)", "black");
             /* INATIVA/CONCLUIDA/RECUSADA: célula vazia (a RECUSADA ganha
              * o ⊘ no ingresso, marca_em). */
-
-            /* [9.1] Servidor ativo: retângulo de borda preta com a
-             * aperiódica atendida dentro. No-op até existir servidor. */
-            desenhar_servidor(saida, s, t, i, x, y);
 
             /* Sorteio: a borda vem ANTES dos símbolos, para eles ficarem
              * por cima dela. Mesma posição e tamanho da célula. */
