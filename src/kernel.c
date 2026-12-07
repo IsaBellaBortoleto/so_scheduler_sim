@@ -1396,9 +1396,10 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
         return 1;
     }
 
-    /* ---- campos numéricos: exec_restante, duracao, periodo e prazo ---- */
-    if (strcmp(campo, "exec_restante") != 0 && strcmp(campo, "duracao") != 0 &&
-        strcmp(campo, "periodo") != 0 && strcmp(campo, "prazo") != 0)
+    /* ---- campos numéricos: capacidade, exec_restante, duracao, periodo e prazo ---- */
+    if (strcmp(campo, "capacidade") != 0 && strcmp(campo, "exec_restante") != 0 &&
+        strcmp(campo, "duracao") != 0 && strcmp(campo, "periodo") != 0 &&
+        strcmp(campo, "prazo") != 0)
     {
         snprintf(motivo, motivo_tam,
                  "Campo '%s' nao existe ou nao permite edicao manual.", campo);
@@ -1411,6 +1412,29 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
         return 0;
     }
 
+    /* ---- campo CAPACIDADE [9.6]: o que sobra ao servidor neste período ----
+     * Só PS, DS e SS: o BS não tem capacidade (professor 26/11). Vai de 0
+     * a Cs, que é a duracao do servidor (req. B 2.1). A carga (Cs/Ps) não
+     * muda, então o teste de escalonabilidade da edição passa direto. */
+    if (strcmp(campo, "capacidade") == 0)
+    {
+        if (tarefa->tipo != TIPO_SERVIDOR || tarefa->tipo_servidor == SERV_BS)
+        {
+            snprintf(motivo, motivo_tam,
+                     "A tarefa %s nao e servidor PS, DS ou SS; so eles tem capacidade.",
+                     id_tarefa);
+            return 0;
+        }
+        if (numero < 0 || numero > tarefa->duracao)
+        {
+            snprintf(motivo, motivo_tam,
+                     "O valor %d nao cumpre os pre requisitos (deve ser entre 0 e %d).",
+                     numero, tarefa->duracao);
+            return 0;
+        }
+        tarefa->capacidade = numero;
+        return 1;
+    }
     /* ---- campo EXEC_RESTANTE (tempo que falta da execução atual) ---- */
     if (strcmp(campo, "exec_restante") == 0)
     {
@@ -1549,7 +1573,6 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
 int sim_editar_tarefa(Simulacao *s, const char *id_tarefa, const char *campo,
                       const char *valor, char *motivo, int motivo_tam)
 {
-    /* TODO [9.6]: campo "capacidade" para servidor PS/DS/SS (BS não tem). */
     int i = sim_indice_por_id(&s->atual, id_tarefa);
     TCB antes;
 

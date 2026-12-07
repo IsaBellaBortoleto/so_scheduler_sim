@@ -955,6 +955,22 @@ static void teste_editar(void)
         sim_liberar(&z);
     }
 
+    /* [9.6] Capacidade do servidor na edição: de 0 a Cs, só PS/DS/SS. */
+    {
+        Simulacao v;
+        char m[200];
+
+        iniciar_de_texto(&v, "RM;0;1\nPS01;;0;2;20\nBS01;;0;1;20\nt1;;0;3;10");
+        assert(sim_editar_tarefa(&v, "PS01", "capacidade", "1", m, sizeof m));
+        assert(v.atual.tarefas[0].capacidade == 1);
+        assert(!sim_editar_tarefa(&v, "PS01", "capacidade", "3", m, sizeof m));  /* > Cs */
+        assert(!sim_editar_tarefa(&v, "PS01", "capacidade", "-1", m, sizeof m));
+        assert(!sim_editar_tarefa(&v, "BS01", "capacidade", "1", m, sizeof m));
+        assert(!sim_editar_tarefa(&v, "t1", "capacidade", "1", m, sizeof m));
+        assert(v.atual.tarefas[0].capacidade == 1); /* recusa não muda nada */
+        sim_liberar(&v);
+    }
+
     printf("autoteste: editar tarefa ... ok\n");
 }
 
