@@ -66,13 +66,16 @@ static int existe_servidor(const Estado *e);
  * s->terminada. Vale para todos os tipos: com ou sem servidor, aperiódica
  * e esporádica executam (sem servidor, concorrem direto com as periódicas,
  * professor 26/11), então a simulação espera por elas também.
- * RECUSADA conta como terminada (nunca executa). */
+ * RECUSADA conta como terminada (nunca executa). O SERVIDOR não conta:
+ * ele é periódico, recarrega para sempre e nunca conclui; a simulação
+ * acaba quando acabam as tarefas que ele atende e as periódicas. */
 static int todas_concluidas(const Estado *e)
 {
     for (int i = 0; i < e->ntarefas; i++)
     {
         const TCB *t = &e->tarefas[i];
-        if (t->estado != EST_CONCLUIDA && t->estado != EST_RECUSADA)
+        if (t->tipo != TIPO_SERVIDOR &&
+            t->estado != EST_CONCLUIDA && t->estado != EST_RECUSADA)
             return 0;
     }
     return 1;
