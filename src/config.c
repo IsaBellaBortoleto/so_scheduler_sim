@@ -655,10 +655,10 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
         }
 
         /* [7.1] Servidor: tipo pelo id; duracao = Cs e periodo = Ps
-         * (req. B 2.1). TODO [7.1]: com o tipo certo, conferir periodo > 0
-         * (menos no BS, que segue o capítulo e não usa capacidade nem
-         * período — professor 26/11) e, depois de ler a duracao, começar
-         * com capacidade = duracao. */
+         * (req. B 2.1). A capacidade começa cheia na chegada do servidor
+         * (ativar, kernel.c). TODO [7.1]: com o tipo certo, conferir
+         * periodo > 0 (menos no BS, que segue o capítulo e não usa
+         * capacidade nem período — professor 26/11). */
         t.tipo_servidor = servidor_pelo_id(t.id, d, num);
         if (t.tipo_servidor != SERV_NENHUM)
             t.tipo = TIPO_SERVIDOR;

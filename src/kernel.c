@@ -659,21 +659,13 @@ static int servidor_escolher(const Estado *e, int srv, const int *fila, int n)
     return melhor;
 }
 
-/* [7.3-7.6] Recarga da capacidade de cada servidor, conforme o tipo:
- *   PS  início de período: capacidade = Cs; fila vazia -> perde tudo [7.4]
- *   DS  início de período: capacidade = Cs, sem acumular; conserva [7.5]
- *   SS  em cada recarga_tick vencido: += recarga_qtd (só o consumido),
- *       e abre/fecha o intervalo ativo (inicio_ativo/consumido) [7.6]
- *   BS  nada (não tem capacidade)
+/* [7.6] Reposição do SS: em cada recarga_tick vencido, += recarga_qtd (só
+ * o que foi consumido no intervalo ativo, agendado por ss_agendar_recarga
+ * para início ativo + Ps), sem passar de Cs. Reposição = EVENTO.
+ * PS e DS não passam por aqui: a recarga deles é no início de cada período,
+ * na chegada do servidor (ativar). O BS não tem capacidade.
  * Professor 26/11: atenção às particularidades do DS e SS -- conferir com
- * os Gantts das figuras 2.16 e 2.17.
- * TODO [7.3-7.6]: implementar; recarga que libera trabalho = EVENTO. */
-/* [7.4][7.5][7.6] Recarrega a capacidade dos servidores periódicos.
- * - PS (7.4): repõe capacidade = duracao em cada período (ingresso + k*Ps). */
-/* [7.4][7.5][7.6] Recarrega a capacidade dos servidores periódicos.
- * - PS (7.4) e DS (7.5): recarga total no início de cada período.
- * - SS (7.6): repõe apenas as quantidades consumidas nos tempos de
- *   preenchimento agendados (inicio_ativo + periodo). */
+ * os Gantts das figuras 2.16 e 2.17. */
 static void servidores_recarregar(Simulacao *s)
 {
     Estado *e = &s->atual;
@@ -689,16 +681,7 @@ static void servidores_recarregar(Simulacao *s)
             srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
             continue;
 
-        if ((srv->tipo_servidor == SERV_PS || srv->tipo_servidor == SERV_DS) &&
-            e->tick == srv->proxima_ativacao)
-        {
-            srv->capacidade = srv->duracao;
-            srv->ativacao = e->tick;
-            srv->deadline_abs = e->tick + (srv->prazo > 0 ? srv->prazo : srv->periodo);
-            srv->proxima_ativacao += srv->periodo;
-            s->precisa_escalonar = 1;
-        }
-        else if (srv->tipo_servidor == SERV_SS && srv->n_recargas > 0)
+        if (srv->tipo_servidor == SERV_SS && srv->n_recargas > 0)
         {
             int j = 0;
             while (j < srv->n_recargas)
@@ -1028,6 +1011,29 @@ static void ativar(Simulacao *s)
         if (!chegou)
             continue;
         agendar_proxima(tarefa); /* agenda a seguinte */
+
+        /* [7.1][7.4][7.5] A "chegada" do servidor é o início do período
+         * dele: não vira PRONTA (o TCB do servidor nunca disputa CPU, é só
+         * o caixa da capacidade) e por isso nunca perde prazo.
+         *   PS e DS  recarga TOTAL: capacidade = Cs a cada período, sem
+         *            acumular. O PS perde o que sobra quando fica sem
+         *            aperiódica (servidores_pegar_da_fila); o DS conserva.
+         *   SS       começa cheio no ingresso; depois só repõe o que gastou
+         *            (servidores_recarregar) [7.6].
+         *   BS       nada: não tem capacidade nem período. */
+        if (tarefa->tipo == TIPO_SERVIDOR)
+        {
+            if (tarefa->tipo_servidor == SERV_PS || tarefa->tipo_servidor == SERV_DS ||
+                (tarefa->tipo_servidor == SERV_SS && executando->tick == tarefa->ingresso))
+            {
+                tarefa->capacidade = tarefa->duracao;
+                tarefa->ativacao = executando->tick;
+                tarefa->deadline_abs = executando->tick +
+                                       (tarefa->prazo > 0 ? tarefa->prazo : tarefa->periodo);
+                s->precisa_escalonar = 1; /* EVENTO: capacidade nova */
+            }
+            continue;
+        }
 
         if (tarefa->estado == EST_INATIVA)
         {
