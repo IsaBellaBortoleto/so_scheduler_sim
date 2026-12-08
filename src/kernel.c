@@ -1211,7 +1211,7 @@ static void escalonar(Simulacao *s)
         if (!mantem)
         {
             TCB *t = &e->tarefas[idx];
-            soltar_cpu(&e->cpus[c], t);
+            soltar_cpu(e, t);
             t->estado = EST_PRONTA;
         }
     }
@@ -1273,7 +1273,7 @@ static void executar(Simulacao *s)
             int srv_antigo = tarefa->servidor;
             int fila_tmp[e->ntarefas];
 
-            soltar_cpu(executando, tarefa);
+            soltar_cpu(e, tarefa);
             tarefa->servidor = -1;
             tarefa->quantum_restante = 0;
             tarefa->ativacoes++;
@@ -1311,7 +1311,7 @@ static void executar(Simulacao *s)
         {
             /* Estouro de quantum (Round-Robin): volta para PRONTA mantendo
              * tarefa->servidor vinculado até concluir a execução. */
-            soltar_cpu(executando, tarefa);
+            soltar_cpu(e, tarefa);
             tarefa->estado = EST_PRONTA;
             s->precisa_escalonar = 1;
         }
