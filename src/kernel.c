@@ -1114,11 +1114,16 @@ static void montar_estado_escalonador(const Estado *e, Estado *e_esc, TCB *taref
  * atendimento e múltiplas CPUs com vários servidores. */
 static void escalonar(Simulacao *s)
 {
+    /* Os seis passos estão numerados abaixo. A ideia central: TODAS as
+     * prontas e as que estão executando disputam as CPUs de novo. Por isso
+     * uma tarefa mais prioritária que chega toma a CPU de quem está rodando
+     * (preempção). Quem continua rodando só ganha vantagem no desempate
+     * (critério 1 do req. 4.3), não passe livre. */
     Estado *e = &s->atual;
+
+    /* 1) Montar a lista de candidatos */
     int candidatos[e->ntarefas];
-    int vagas_srv[e->ntarefas];
     int n_candidatos = 0;
-    int limite;
 
     /* 1a) [7.7] Aperiódica presa a um servidor que não pode mais executar
      * (capacidade acabou; no BS, chegou periódica) sai da CPU e volta a
@@ -1149,8 +1154,9 @@ static void escalonar(Simulacao *s)
         }
     }
 
-    /* 3) Ordena os candidatos pela política ativa (RM, EDF, FIFO, RR, etc.),
-     *    fazendo tarefas servidas herdarem os parâmetros do seu servidor. */
+    /* 2) Ordenar a lista usando o escalonador atual. [7.7] A presa a um
+     * servidor disputa com os campos DELE (montar_estado_escalonador): a
+     * ordem sai de uma cópia, as tarefas de verdade não mudam. */
     if (n_candidatos > 1)
     {
         Estado e_esc;
@@ -1160,84 +1166,58 @@ static void escalonar(Simulacao *s)
         escalonador_ordenar(s->esc, &e_esc, candidatos, n_candidatos);
     }
 
-    /* [7.8] Garante que um servidor com capacidade C não ocupe mais do que
-     * C CPUs simultaneamente no mesmo tick. */
+    /* 3) Vencedores: os primeiros da ordem, até ncpus. [7.8] Um servidor
+     * não põe nas CPUs mais presas do que a capacidade que sobra (cada uma
+     * gasta 1 no tick: capacidade global, professor 03/12); a presa que
+     * passa disso fica de fora e a vaga vai para a próxima da ordem. O BS
+     * não tem capacidade: só o número de CPUs o limita.
+     * 4) Preempção: quem estava EXECUTANDO e ficou de fora perde a CPU. */
+    int vagas_srv[e->ntarefas];
     for (int i = 0; i < e->ntarefas; i++)
+        vagas_srv[i] = (e->tarefas[i].tipo == TIPO_SERVIDOR &&
+                        e->tarefas[i].tipo_servidor != SERV_BS)
+                           ? e->tarefas[i].capacidade
+                           : e->ncpus;
+
+    int vencedores = 0;
+    for (int k = 0; k < n_candidatos; k++)
     {
-        const TCB *srv = &e->tarefas[i];
-        if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor != SERV_BS)
-            vagas_srv[i] = srv->capacidade;
-        else
-            vagas_srv[i] = e->ncpus;
+        TCB *t = &e->tarefas[candidatos[k]];
+        int srv = t->servidor;
+
+        if (vencedores < e->ncpus && (srv < 0 || vagas_srv[srv] > 0))
+        {
+            if (srv >= 0)
+                vagas_srv[srv]--;
+            candidatos[vencedores++] = candidatos[k]; /* vencedores <= k */
+        }
+        else if (t->estado == EST_EXECUTANDO)
+            devolver_a_fila(e, t);
     }
 
-    /* Filtra candidatos respeitando as vagas de cada servidor e o total de CPUs */
+    /* 5) Acomodar os vencedores que ainda não têm CPU */
+    for (int k = 0; k < vencedores; k++)
     {
-        int n_filtrados = 0;
-        for (int k = 0; k < n_candidatos && n_filtrados < e->ncpus; k++)
+        int id = candidatos[k];
+        if (e->tarefas[id].cpu == -1)
         {
-            int idx = candidatos[k];
-            int srv_idx = e->tarefas[idx].servidor;
-
-            if (srv_idx >= 0)
+            // Procura a primeira CPU livre
+            for (int c = 0; c < e->ncpus; c++)
             {
-                if (vagas_srv[srv_idx] <= 0)
-                    continue;
-                vagas_srv[srv_idx]--;
-            }
-            candidatos[n_filtrados++] = idx;
-        }
-        limite = n_filtrados;
-    }
-
-    /* 4) Preempta quem está na CPU mas ficou fora dos 'limite' mais prioritários. */
-    for (int c = 0; c < e->ncpus; c++)
-    {
-        int idx = e->cpus[c].tarefa;
-        int mantem = 0;
-
-        if (idx < 0)
-            continue;
-
-        for (int k = 0; k < limite; k++)
-        {
-            if (candidatos[k] == idx)
-            {
-                mantem = 1;
-                break;
-            }
-        }
-
-        if (!mantem)
-        {
-            TCB *t = &e->tarefas[idx];
-            soltar_cpu(e, t);
-            t->estado = EST_PRONTA;
-        }
-    }
-
-    /* 5) Despacha para as CPUs livres os vencedores que ainda não estão rodando */
-    for (int k = 0; k < limite; k++)
-    {
-        int idx = candidatos[k];
-        TCB *t = &e->tarefas[idx];
-
-        if (t->estado == EST_EXECUTANDO && t->cpu >= 0)
-            continue;
-
-        for (int c = 0; c < e->ncpus; c++)
-        {
-            if (e->cpus[c].tarefa < 0)
-            {
-                e->cpus[c].tarefa = idx;
-                t->cpu = c;
-                t->estado = EST_EXECUTANDO;
-                if (e->quantum > 0 && t->quantum_restante <= 0)
-                    t->quantum_restante = e->quantum;
-                break;
+                if (e->cpus[c].tarefa == -1)
+                {
+                    e->tarefas[id].cpu = c;
+                    e->cpus[c].tarefa = id;
+                    e->tarefas[id].estado = EST_EXECUTANDO;
+                    e->tarefas[id].quantum_restante = e->quantum;
+                    break;
+                }
             }
         }
     }
+
+    /* 6) Contabilizar a ociosidade das CPUs que sobraram sem ninguém */
+    contar_cpus_desligadas(e);
 }
 /* EXECUÇÃO — consome uma unidade de tempo de cada tarefa que está na CPU,
  * e trata tanto o término da ativação quanto o estouro do quantum
