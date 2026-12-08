@@ -1071,6 +1071,16 @@ static void contar_cpus_desligadas(Estado *e)
             e->cpus[c].ticks_desligada++;
 }
 
+/* [7.7] Cópia do estado em que a aperiódica PRESA a um servidor tem os
+ * campos DELE: é com ela que escalonar() ordena. Assim o algoritmo (RM,
+ * EDF ou um criado pelo usuário) decide sem saber que servidor existe.
+ *   PS, DS, SS  vira PERIÓDICA com o período e o prazo do servidor; sem
+ *               isso o escalonador.c a poria abaixo de todas (aperiódica
+ *               sem servidor só usa a CPU que sobra). deadline_abs: o do
+ *               período atual (PS/DS); no SS conta do início ativo, ou do
+ *               tick atual se o intervalo ainda não abriu.
+ *   BS          continua aperiódica e com INT_MAX: a menor prioridade.
+ * Só a cópia muda; as tarefas de verdade ficam como estão. */
 static void montar_estado_escalonador(const Estado *e, Estado *e_esc, TCB *tarefas_esc)
 {
     *e_esc = *e;
@@ -1078,41 +1088,32 @@ static void montar_estado_escalonador(const Estado *e, Estado *e_esc, TCB *taref
 
     for (int i = 0; i < e->ntarefas; i++)
     {
-        tarefas_esc[i] = e->tarefas[i];
+        TCB *t = &tarefas_esc[i];
+        *t = e->tarefas[i];
+        if (t->servidor < 0)
+            continue;
 
-        if (tarefas_esc[i].servidor >= 0)
+        const TCB *srv = &e->tarefas[t->servidor];
+        if (srv->tipo_servidor == SERV_BS)
         {
-            const TCB *srv = &e->tarefas[tarefas_esc[i].servidor];
+            t->periodo = INT_MAX;
+            t->prazo = INT_MAX;
+            t->deadline_abs = INT_MAX;
+        }
+        else
+        {
+            int prazo_srv = srv->prazo > 0 ? srv->prazo : srv->periodo;
 
-            if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor != SERV_BS)
-            {
-                int prazo_srv = (srv->prazo > 0) ? srv->prazo : srv->periodo;
-
-                tarefas_esc[i].periodo = srv->periodo;
-                tarefas_esc[i].prazo = prazo_srv;
-                tarefas_esc[i].exec_restante = srv->capacidade;
-                tarefas_esc[i].duracao = srv->duracao;
-
-                /* No SS antes do primeiro tick consumido, o intervalo ativo ainda
-                 * não abriu; projeta ativação e deadline a partir do tick atual. */
-                if (srv->tipo_servidor == SERV_SS && srv->inicio_ativo < 0)
-                {
-                    tarefas_esc[i].ativacao = e->tick;
-                    tarefas_esc[i].deadline_abs = e->tick + prazo_srv;
-                }
-                else
-                {
-                    tarefas_esc[i].ativacao = srv->ativacao;
-                    tarefas_esc[i].deadline_abs = srv->deadline_abs;
-                }
-            }
-            else if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor == SERV_BS)
-            {
-                /* BS tem a menor prioridade do sistema */
-                tarefas_esc[i].periodo = INT_MAX;
-                tarefas_esc[i].prazo = INT_MAX;
-                tarefas_esc[i].deadline_abs = INT_MAX;
-            }
+            t->tipo = TIPO_PERIODICA;
+            t->periodo = srv->periodo;
+            t->prazo = prazo_srv;
+            t->exec_restante = srv->capacidade;
+            t->duracao = srv->duracao;
+            if (srv->tipo_servidor == SERV_SS)
+                t->ativacao = srv->inicio_ativo >= 0 ? srv->inicio_ativo : e->tick;
+            else
+                t->ativacao = srv->ativacao;
+            t->deadline_abs = t->ativacao + prazo_srv;
         }
     }
 }
