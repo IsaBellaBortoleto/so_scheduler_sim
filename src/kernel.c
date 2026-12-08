@@ -928,29 +928,31 @@ static void servidores_pegar_da_fila(Simulacao *s)
  * desconta). Com k aperiódicas dele em k CPUs, a capacidade cai k no tick
  * (capacidade global, professor 03/12). Capacidade zerou = EVENTO: as
  * aperiódicas dele saem das CPUs e continuam presas, esperando a recarga.
- * SS também soma em 'consumido' (o quanto repor depois) [7.6].
- * TODO [7.7]: implementar (BS não gasta: não tem capacidade). */
-/* [7.4][7.5][7.6] Desconta 1 unidade de capacidade do servidor que atendeu
- * uma tarefa neste tick. */
+ * O BS não gasta: não tem capacidade.
+ * [7.6] SS: o 1º tick gasto abre o INTERVALO ATIVO (inicio_ativo; o
+ * executar() roda depois do tick++, então o tick gasto foi tick - 1) e
+ * cada tick soma em 'consumido', o quanto repor. Zerou: o intervalo fecha
+ * e a reposição fica agendada para início ativo + Ps (ss_agendar_recarga).
+ * O intervalo também fecha quando acabam as aperiódicas presas a ele
+ * (ss_fechar_intervalo_se_ocioso), o que acontecer primeiro. */
 static void servidor_consumir(Simulacao *s, int srv_idx)
 {
-    Estado *e = &s->atual;
-    TCB *srv;
+    TCB *srv = &s->atual.tarefas[srv_idx];
 
-    if (srv_idx < 0 || srv_idx >= e->ntarefas)
+    if (srv->tipo_servidor == SERV_BS || srv->capacidade <= 0)
         return;
 
-    srv = &e->tarefas[srv_idx];
-    if (srv->tipo != TIPO_SERVIDOR || srv->tipo_servidor == SERV_BS)
-        return;
-
-    if ((srv->tipo_servidor == SERV_PS || srv->tipo_servidor == SERV_DS) &&
-        srv->capacidade > 0)
+    srv->capacidade--;
+    if (srv->tipo_servidor == SERV_SS)
     {
-        srv->capacidade--;
+        if (srv->inicio_ativo < 0)
+            srv->inicio_ativo = s->atual.tick - 1;
+        srv->consumido++;
         if (srv->capacidade == 0)
-            s->precisa_escalonar = 1;
+            ss_agendar_recarga(srv);
     }
+    if (srv->capacidade == 0)
+        s->precisa_escalonar = 1; /* EVENTO: as presas a ele saem das CPUs */
 }
 
 /* [6.4] Fila de aperiódicas IMPLÍCITA: não é um vetor guardado, é montada
