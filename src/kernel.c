@@ -276,9 +276,6 @@ static int foi_a_ultima_execucao(const TCB *t)
  * só com capacidade > 0 e tarefa para atender (servidor_pode_executar). */
 static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
 {
-    if (t->estado != EST_PRONTA)
-        return 0;
-
     if (!existe_servidor(e))
         return 1;
 
@@ -288,7 +285,6 @@ static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
     if (t->tipo == TIPO_PERIODICA)
         return 1;
 
-    /* Aperiódica ou esporádica: só disputa CPU através do seu servidor */
     return t->servidor >= 0 && servidor_pode_executar(e, t->servidor);
 }
 
@@ -588,7 +584,7 @@ static int servidor_pode_executar(const Estado *e, int srv_idx)
     if (srv->tipo_servidor == SERV_BS)
         return bs_pode_executar(e);
 
-    /* PS, DS e SS dependem de capacidade > 0 (tasks 7.4 a 7.6) */
+    /* PS, DS e SS dependem de capacidade > 0 */
     return srv->capacidade > 0;
 }
 
@@ -633,6 +629,10 @@ static int servidor_escolher(const Estado *e, int srv, const int *fila, int n)
  * TODO [7.3-7.6]: implementar; recarga que libera trabalho = EVENTO. */
 /* [7.4][7.5][7.6] Recarrega a capacidade dos servidores periódicos.
  * - PS (7.4): repõe capacidade = duracao em cada período (ingresso + k*Ps). */
+/* [7.4][7.5][7.6] Recarrega a capacidade dos servidores periódicos.
+ * - PS (7.4) e DS (7.5): recarga total no início de cada período.
+ * - SS (7.6): repõe apenas as quantidades consumidas nos tempos de
+ *   preenchimento agendados (inicio_ativo + periodo). */
 static void servidores_recarregar(Simulacao *s)
 {
     Estado *e = &s->atual;
@@ -657,6 +657,30 @@ static void servidores_recarregar(Simulacao *s)
             srv->proxima_ativacao += srv->periodo;
             s->precisa_escalonar = 1;
         }
+        else if (srv->tipo_servidor == SERV_SS && srv->n_recargas > 0)
+        {
+            int j = 0;
+            while (j < srv->n_recargas)
+            {
+                if (e->tick >= srv->recarga_tick[j])
+                {
+                    srv->capacidade += srv->recarga_qtd[j];
+                    if (srv->capacidade > srv->duracao)
+                        srv->capacidade = srv->duracao;
+
+                    memmove(&srv->recarga_tick[j], &srv->recarga_tick[j + 1],
+                            (size_t)(srv->n_recargas - j - 1) * sizeof(int));
+                    memmove(&srv->recarga_qtd[j], &srv->recarga_qtd[j + 1],
+                            (size_t)(srv->n_recargas - j - 1) * sizeof(int));
+                    srv->n_recargas--;
+                    s->precisa_escalonar = 1;
+                }
+                else
+                {
+                    j++;
+                }
+            }
+        }
     }
 }
 
@@ -678,6 +702,67 @@ static void ps_descartar_capacidade_ociosa(Estado *e, int srv_idx)
 
     srv->capacidade = 0;
 }
+
+/* [7.6] Agenda a recarga apenas da quantidade consumida no intervalo ativo
+ * para o instante (inicio_ativo + periodo) e encerra o intervalo atual. */
+static void ss_agendar_recarga(TCB *srv)
+{
+    int max_recargas = (int)(sizeof(srv->recarga_tick) / sizeof(srv->recarga_tick[0]));
+    int tick_recarga;
+
+    if (srv->inicio_ativo < 0 || srv->consumido <= 0)
+    {
+        srv->inicio_ativo = -1;
+        srv->consumido = 0;
+        return;
+    }
+
+    tick_recarga = srv->inicio_ativo + srv->periodo;
+
+    /* Se já houver recarga agendada para o mesmo tick, soma a quantidade */
+    for (int j = 0; j < srv->n_recargas; j++)
+    {
+        if (srv->recarga_tick[j] == tick_recarga)
+        {
+            srv->recarga_qtd[j] += srv->consumido;
+            srv->inicio_ativo = -1;
+            srv->consumido = 0;
+            return;
+        }
+    }
+
+    if (srv->n_recargas < max_recargas)
+    {
+        srv->recarga_tick[srv->n_recargas] = tick_recarga;
+        srv->recarga_qtd[srv->n_recargas] = srv->consumido;
+        srv->n_recargas++;
+    }
+
+    srv->inicio_ativo = -1;
+    srv->consumido = 0;
+}
+
+/* [7.6] Se o SS estava em um intervalo ativo e ficou sem nenhuma tarefa
+ * vinculada (pronta ou executando), encerra o intervalo e agenda a recarga. */
+static void ss_fechar_intervalo_se_ocioso(Estado *e, int srv_idx)
+{
+    TCB *srv = &e->tarefas[srv_idx];
+
+    if (srv->tipo != TIPO_SERVIDOR || srv->tipo_servidor != SERV_SS ||
+        srv->inicio_ativo < 0)
+        return;
+
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        const TCB *t = &e->tarefas[i];
+        if (t->servidor == srv_idx &&
+            (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
+            return;
+    }
+
+    ss_agendar_recarga(srv);
+}
+
 /* [7.2][7.8] Cada servidor que pode atender RETIRA tarefas da fila global
  * (servidor_escolher) e marca t->servidor: a tarefa some da fila de todos
  * os outros (req. B 2.2) e fica com ESTE servidor até terminar (professor
@@ -686,11 +771,15 @@ static void ps_descartar_capacidade_ociosa(Estado *e, int srv_idx)
  * que conseguir. Pegar = EVENTO (precisa_escalonar).
  * TODO [7.2]: implementar; decidir quantas um servidor pega de uma vez
  * (proposta: até ncpus, limitado pela capacidade restante). */
+/* [7.2][7.3][7.4][7.6][7.8] Cada servidor elegível retira tarefas da fila
+ * global, marca t->servidor = srv_idx (tornando-a inacessível aos outros
+ * servidores) e atualiza o estado de ociosidade do PS e do SS. */
 static void servidores_pegar_da_fila(Simulacao *s)
 {
     Estado *e = &s->atual;
     int fila[e->ntarefas];
     int servidores[e->ntarefas];
+    int vinculadas[e->ntarefas];
     int n_fila, n_srv = 0, n_bs = 0;
 
     if (!existe_servidor(e))
@@ -726,19 +815,11 @@ static void servidores_pegar_da_fila(Simulacao *s)
         }
         n_srv += n_bs;
 
-        for (int k = 0; k < n_srv && n_fila > 0; k++)
+        /* Conta quantas tarefas ativas já estão presas a cada servidor */
+        for (int k = 0; k < n_srv; k++)
         {
             int srv_idx = servidores[k];
-            const TCB *srv = &e->tarefas[srv_idx];
-            int vinculadas = 0;
-            int limite;
-
-            /* [7.3] BS não retira tarefas da fila enquanto houver periódicas ativas */
-            if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
-                continue;
-
-            if (srv->tipo_servidor != SERV_BS && srv->capacidade <= 0)
-                continue;
+            int cnt = 0;
 
             for (int j = 0; j < e->ntarefas; j++)
             {
@@ -746,25 +827,48 @@ static void servidores_pegar_da_fila(Simulacao *s)
                 if (t->servidor == srv_idx &&
                     (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
                 {
-                    vinculadas++;
+                    cnt++;
                 }
             }
+            vinculadas[k] = cnt;
+        }
 
-            limite = e->ncpus;
-            if (srv->tipo_servidor != SERV_BS && srv->capacidade < limite)
-                limite = srv->capacidade;
+        /* Distribui 1 tarefa por rodada entre os servidores elegíveis */
+        while (n_fila > 0)
+        {
+            int pegou_alguma = 0;
 
-            while (vinculadas < limite && n_fila > 0)
+            for (int k = 0; k < n_srv && n_fila > 0; k++)
             {
-                int escolhida = servidor_escolher(e, srv_idx, fila, n_fila);
-                if (escolhida < 0)
-                    break;
+                int srv_idx = servidores[k];
+                const TCB *srv = &e->tarefas[srv_idx];
+                int limite = e->ncpus;
+                int escolhida;
 
+                if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
+                    continue;
+
+                if (srv->tipo_servidor != SERV_BS)
+                {
+                    if (srv->capacidade <= 0)
+                        continue;
+                    if (srv->capacidade < limite)
+                        limite = srv->capacidade;
+                }
+
+                if (vinculadas[k] >= limite)
+                    continue;
+
+                escolhida = servidor_escolher(e, srv_idx, fila, n_fila);
+                if (escolhida < 0)
+                    continue;
+
+                /* Vincula ao servidor e remove imediatamente da fila global */
                 e->tarefas[escolhida].servidor = srv_idx;
-                vinculadas++;
+                vinculadas[k]++;
+                pegou_alguma = 1;
                 s->precisa_escalonar = 1;
 
-                /* Remove da fila local para nenhum outro servidor neste tick a escolher */
                 for (int pos = 0; pos < n_fila; pos++)
                 {
                     if (fila[pos] == escolhida)
@@ -776,18 +880,23 @@ static void servidores_pegar_da_fila(Simulacao *s)
                     }
                 }
             }
+
+            if (!pegou_alguma)
+                break;
         }
     }
 
-    /* [7.4] Qualquer PS que ativou/ficou sem tarefas vinculadas perde a capacidade
-     * (roda mesmo se n_fila == 0, para zerar recargas em momentos ociosos). */
+    /* [7.4] PS sem tarefas vinculadas descarta a capacidade restante.
+     * [7.6] SS em intervalo ativo sem tarefas vinculadas fecha o intervalo e agenda recarga. */
     for (int i = 0; i < e->ntarefas; i++)
     {
-        if (e->tarefas[i].tipo == TIPO_SERVIDOR &&
-            e->tarefas[i].tipo_servidor == SERV_PS)
-        {
+        if (e->tarefas[i].tipo != TIPO_SERVIDOR)
+            continue;
+
+        if (e->tarefas[i].tipo_servidor == SERV_PS)
             ps_descartar_capacidade_ociosa(e, i);
-        }
+        else if (e->tarefas[i].tipo_servidor == SERV_SS)
+            ss_fechar_intervalo_se_ocioso(e, i);
     }
 }
 /* [7.7] Uma aperiódica presa ao servidor 'srv' executou um tick numa CPU:
@@ -913,19 +1022,65 @@ static void contar_cpus_desligadas(Estado *e)
             e->cpus[c].ticks_desligada++;
 }
 
+static void montar_estado_escalonador(const Estado *e, Estado *e_esc, TCB *tarefas_esc)
+{
+    *e_esc = *e;
+    e_esc->tarefas = tarefas_esc;
+
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        tarefas_esc[i] = e->tarefas[i];
+
+        if (tarefas_esc[i].servidor >= 0)
+        {
+            const TCB *srv = &e->tarefas[tarefas_esc[i].servidor];
+
+            if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor != SERV_BS)
+            {
+                int prazo_srv = (srv->prazo > 0) ? srv->prazo : srv->periodo;
+
+                tarefas_esc[i].periodo = srv->periodo;
+                tarefas_esc[i].prazo = prazo_srv;
+                tarefas_esc[i].exec_restante = srv->capacidade;
+                tarefas_esc[i].duracao = srv->duracao;
+
+                /* No SS antes do primeiro tick consumido, o intervalo ativo ainda
+                 * não abriu; projeta ativação e deadline a partir do tick atual. */
+                if (srv->tipo_servidor == SERV_SS && srv->inicio_ativo < 0)
+                {
+                    tarefas_esc[i].ativacao = e->tick;
+                    tarefas_esc[i].deadline_abs = e->tick + prazo_srv;
+                }
+                else
+                {
+                    tarefas_esc[i].ativacao = srv->ativacao;
+                    tarefas_esc[i].deadline_abs = srv->deadline_abs;
+                }
+            }
+            else if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor == SERV_BS)
+            {
+                /* BS tem a menor prioridade do sistema */
+                tarefas_esc[i].periodo = INT_MAX;
+                tarefas_esc[i].prazo = INT_MAX;
+                tarefas_esc[i].deadline_abs = INT_MAX;
+            }
+        }
+    }
+}
+
+/* [7.3][7.7][7.8] Escolhe até ncpus tarefas mais prioritárias para ocupar as
+ * CPUs, tratando preempção de servidores, fim da capacidade no meio do
+ * atendimento e múltiplas CPUs com vários servidores. */
 static void escalonar(Simulacao *s)
 {
-    /* Os seis passos estão numerados abaixo. A ideia central: TODAS as
-     * prontas e as que estão executando disputam as CPUs de novo. Por isso
-     * uma tarefa mais prioritária que chega toma a CPU de quem está rodando
-     * (preempção). Quem continua rodando só ganha vantagem no desempate
-     * (critério 1 do req. 4.3), não passe livre. */
     Estado *e = &s->atual;
-
-    /* 1) Montar a lista de candidatos */
     int candidatos[e->ntarefas];
+    int vagas_srv[e->ntarefas];
     int n_candidatos = 0;
+    int limite;
 
+    /* 1) Retira imediatamente da CPU qualquer tarefa cujo servidor perdeu
+     *    permissão (ex.: capacidade zerou ou chegou periódica durante um BS). */
     for (int c = 0; c < e->ncpus; c++)
     {
         int idx = e->cpus[c].tarefa;
@@ -940,6 +1095,7 @@ static void escalonar(Simulacao *s)
         }
     }
 
+    /* 2) Coleta todas as tarefas elegíveis a disputar CPU neste tick */
     for (int i = 0; i < e->ntarefas; i++)
     {
         if ((e->tarefas[i].estado == EST_PRONTA || e->tarefas[i].estado == EST_EXECUTANDO) &&
@@ -950,114 +1106,171 @@ static void escalonar(Simulacao *s)
         }
     }
 
-    /* 2) Ordenar a lista usando o escalonador atual */
-    if (n_candidatos > 0)
+    /* 3) Ordena os candidatos pela política ativa (RM, EDF, FIFO, RR, etc.),
+     *    fazendo tarefas servidas herdarem os parâmetros do seu servidor. */
+    if (n_candidatos > 1)
     {
-        escalonador_ordenar(s->esc, e, candidatos, n_candidatos);
+        Estado e_esc;
+        TCB tarefas_esc[e->ntarefas];
+
+        montar_estado_escalonador(e, &e_esc, tarefas_esc);
+        escalonador_ordenar(s->esc, &e_esc, candidatos, n_candidatos);
     }
 
-    /* 3) Determinar quantos vencedores teremos (menor entre candidatos e cpus) */
-    int vencedores = (n_candidatos < e->ncpus) ? n_candidatos : e->ncpus;
-
-    /* 4) Preempção: tirar da CPU quem estava EXECUTANDO mas perdeu a vaga.
-     * Toda tarefa EXECUTANDO é candidata, então quem perdeu a vaga está
-     * em candidatos[vencedores..n_candidatos). */
-    for (int j = vencedores; j < n_candidatos; j++)
+    /* [7.8] Garante que um servidor com capacidade C não ocupe mais do que
+     * C CPUs simultaneamente no mesmo tick. */
+    for (int i = 0; i < e->ntarefas; i++)
     {
-        TCB *t = &e->tarefas[candidatos[j]];
-        if (t->estado == EST_EXECUTANDO)
-            devolver_a_fila(e, t);
+        const TCB *srv = &e->tarefas[i];
+        if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor != SERV_BS)
+            vagas_srv[i] = srv->capacidade;
+        else
+            vagas_srv[i] = e->ncpus;
     }
 
-    /* 5) Acomodar os vencedores que ainda não têm CPU */
-    for (int k = 0; k < vencedores; k++)
+    /* Filtra candidatos respeitando as vagas de cada servidor e o total de CPUs */
     {
-        int id = candidatos[k];
-        if (e->tarefas[id].cpu == -1)
+        int n_filtrados = 0;
+        for (int k = 0; k < n_candidatos && n_filtrados < e->ncpus; k++)
         {
-            // Procura a primeira CPU livre
-            for (int c = 0; c < e->ncpus; c++)
+            int idx = candidatos[k];
+            int srv_idx = e->tarefas[idx].servidor;
+
+            if (srv_idx >= 0)
             {
-                if (e->cpus[c].tarefa == -1)
-                {
-                    e->tarefas[id].cpu = c;
-                    e->cpus[c].tarefa = id;
-                    e->tarefas[id].estado = EST_EXECUTANDO;
-                    e->tarefas[id].quantum_restante = e->quantum;
-                    break;
-                }
+                if (vagas_srv[srv_idx] <= 0)
+                    continue;
+                vagas_srv[srv_idx]--;
             }
+            candidatos[n_filtrados++] = idx;
+        }
+        limite = n_filtrados;
+    }
+
+    /* 4) Preempta quem está na CPU mas ficou fora dos 'limite' mais prioritários. */
+    for (int c = 0; c < e->ncpus; c++)
+    {
+        int idx = e->cpus[c].tarefa;
+        int mantem = 0;
+
+        if (idx < 0)
+            continue;
+
+        for (int k = 0; k < limite; k++)
+        {
+            if (candidatos[k] == idx)
+            {
+                mantem = 1;
+                break;
+            }
+        }
+
+        if (!mantem)
+        {
+            TCB *t = &e->tarefas[idx];
+            soltar_cpu(&e->cpus[c], t);
+            t->estado = EST_PRONTA;
         }
     }
 
-    /* 6) Contabilizar a ociosidade das CPUs que sobraram sem ninguém */
-    contar_cpus_desligadas(e);
-}
+    /* 5) Despacha para as CPUs livres os vencedores que ainda não estão rodando */
+    for (int k = 0; k < limite; k++)
+    {
+        int idx = candidatos[k];
+        TCB *t = &e->tarefas[idx];
 
+        if (t->estado == EST_EXECUTANDO && t->cpu >= 0)
+            continue;
+
+        for (int c = 0; c < e->ncpus; c++)
+        {
+            if (e->cpus[c].tarefa < 0)
+            {
+                e->cpus[c].tarefa = idx;
+                t->cpu = c;
+                t->estado = EST_EXECUTANDO;
+                if (e->quantum > 0 && t->quantum_restante <= 0)
+                    t->quantum_restante = e->quantum;
+                break;
+            }
+        }
+    }
+}
 /* EXECUÇÃO — consome uma unidade de tempo de cada tarefa que está na CPU,
  * e trata tanto o término da ativação quanto o estouro do quantum
  * (requisito 3.3: "quantum indica o período máximo de tempo que uma tarefa
  * pode executar" antes de precisar ceder a CPU). */
+/* Avança 1 tick de execução nas CPUs ocupadas, desconta capacidade dos
+ * servidores e trata conclusões ou estouro de quantum. */
 static void executar(Simulacao *s)
 {
-    /* Para cada tarefa na CPU: gasta 1 unidade de trabalho e 1 de quantum,
-     * e então decide se ela (a) terminou esta execução, (b) esgotou o
-     * quantum e devolve a CPU, ou (c) segue executando. (a) e (b) são
-     * EVENTOS (precisa_escalonar). Roda depois do tick++ sem problema: não
-     * lê o tick, só contabiliza o intervalo [tick-1, tick) que acabou. */
-    Estado *executando = &s->atual;
-    for (int i = 0; i < executando->ntarefas; i++)
+    Estado *e = &s->atual;
+
+    for (int c = 0; c < e->ncpus; c++)
     {
-        TCB *tarefa = &executando->tarefas[i];
-        if (tarefa->estado == EST_EXECUTANDO)
+        CPU *executando = &e->cpus[c];
+        int idx = executando->tarefa;
+        TCB *tarefa;
+
+        if (idx < 0)
+            continue;
+
+        tarefa = &e->tarefas[idx];
+
+        /* [7.4][7.5][7.6] Consome 1 unidade de capacidade do servidor neste tick */
+        if (tarefa->servidor >= 0)
+            servidor_consumir(s, tarefa->servidor);
+
+        tarefa->exec_restante--;
+        if (e->quantum > 0)
+            tarefa->quantum_restante--;
+
+        if (tarefa->exec_restante <= 0)
         {
-            /* [7.7] Aperiódica presa a um servidor: o tick sai também da
-             * capacidade dele (global, professor 03/12). servidor é -1
-             * em toda tarefa enquanto não existe servidor ([7.1]). */
-            if (tarefa->servidor >= 0)
-                servidor_consumir(s, tarefa->servidor);
-            tarefa->exec_restante--;
-            if (executando->quantum > 0 && tarefa->quantum_restante > 0)
+            int srv_antigo = tarefa->servidor;
+            int fila_tmp[e->ntarefas];
+
+            soltar_cpu(executando, tarefa);
+            tarefa->servidor = -1;
+            tarefa->quantum_restante = 0;
+            tarefa->ativacoes++;
+            s->precisa_escalonar = 1;
+
+            /* [7.4][7.6] Se o servidor ficou sem requisições na fila ou vinculadas:
+             * - PS perde a capacidade restante;
+             * - SS fecha o intervalo ativo e agenda a recarga do que consumiu. */
+            if (srv_antigo >= 0 && sim_fila_aperiodicas(e, fila_tmp) == 0)
             {
-                tarefa->quantum_restante--;
+                ps_descartar_capacidade_ociosa(e, srv_antigo);
+                ss_fechar_intervalo_se_ocioso(e, srv_antigo);
             }
-            /* (a) Terminou esta execução: solta a CPU e conta mais uma. Na
-             * 10a vira CONCLUIDA (req. 4.4); antes disso volta a INATIVA e
-             * espera a próxima chegada do período. */
-            if (tarefa->exec_restante <= 0)
+
+            if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
             {
-                int srv_antigo = tarefa->servidor;
-                int fila_tmp[e->ntarefas];
-
-                soltar_cpu(executando, tarefa);
-                tarefa->servidor = -1;
-                tarefa->quantum_restante = 0;
-                tarefa->ativacoes++;
-
-                /* [7.4] Se era um PS e não restam requisições na fila ou vinculadas,
-                 * a capacidade restante do período atual é descartada. */
-                if (srv_antigo >= 0 && sim_fila_aperiodicas(e, fila_tmp) == 0)
-                    ps_descartar_capacidade_ociosa(e, srv_antigo);
-
-                if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
-                {
-                    tarefa->estado = EST_CONCLUIDA;
-                    tarefa->pendentes = 0; /* fez as 10: acabou */
-                }
-                else
-                {
-                    tarefa->estado = EST_INATIVA;
-                }
+                tarefa->estado = EST_CONCLUIDA;
+                tarefa->pendentes = 0; /* fez as 10: acabou */
             }
-            /* (b) Quantum esgotado com trabalho por fazer: devolve a CPU e
-             * volta para a fila. quantum 0 no arquivo = sem limite, por
-             * isso o "quantum > 0". */
-            else if (executando->quantum > 0 && tarefa->quantum_restante <= 0)
+            else if (tarefa->pendentes > 0)
             {
-                soltar_cpu(executando, tarefa);
+                /* Ocorrência esporádica enfileirada: reinicia para a próxima execução
+                 * já desvinculada (tarefa->servidor == -1) para entrar na fila global. */
+                tarefa->pendentes--;
+                tarefa->exec_restante = tarefa->duracao;
+                tarefa->deadline_abs = e->tick + tarefa->prazo;
                 tarefa->estado = EST_PRONTA;
-                s->precisa_escalonar = 1; /* EVENTO: fim de quantum */
             }
+            else
+            {
+                tarefa->estado = EST_INATIVA;
+            }
+        }
+        else if (e->quantum > 0 && tarefa->quantum_restante <= 0)
+        {
+            /* Estouro de quantum (Round-Robin): volta para PRONTA mantendo
+             * tarefa->servidor vinculado até concluir a execução. */
+            soltar_cpu(executando, tarefa);
+            tarefa->estado = EST_PRONTA;
+            s->precisa_escalonar = 1;
         }
     }
 }
