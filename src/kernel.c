@@ -648,7 +648,8 @@ static void servidores_recarregar(Simulacao *s)
             srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
             continue;
 
-        if (srv->tipo_servidor == SERV_PS && e->tick == srv->proxima_ativacao)
+        if ((srv->tipo_servidor == SERV_PS || srv->tipo_servidor == SERV_DS) &&
+            e->tick == srv->proxima_ativacao)
         {
             srv->capacidade = srv->duracao;
             srv->ativacao = e->tick;
@@ -796,6 +797,8 @@ static void servidores_pegar_da_fila(Simulacao *s)
  * aperiódicas dele saem das CPUs e continuam presas, esperando a recarga.
  * SS também soma em 'consumido' (o quanto repor depois) [7.6].
  * TODO [7.7]: implementar (BS não gasta: não tem capacidade). */
+/* [7.4][7.5][7.6] Desconta 1 unidade de capacidade do servidor que atendeu
+ * uma tarefa neste tick. */
 static void servidor_consumir(Simulacao *s, int srv_idx)
 {
     Estado *e = &s->atual;
@@ -808,7 +811,8 @@ static void servidor_consumir(Simulacao *s, int srv_idx)
     if (srv->tipo != TIPO_SERVIDOR || srv->tipo_servidor == SERV_BS)
         return;
 
-    if (srv->tipo_servidor == SERV_PS && srv->capacidade > 0)
+    if ((srv->tipo_servidor == SERV_PS || srv->tipo_servidor == SERV_DS) &&
+        srv->capacidade > 0)
     {
         srv->capacidade--;
         if (srv->capacidade == 0)
