@@ -1223,77 +1223,67 @@ static void escalonar(Simulacao *s)
  * e trata tanto o término da ativação quanto o estouro do quantum
  * (requisito 3.3: "quantum indica o período máximo de tempo que uma tarefa
  * pode executar" antes de precisar ceder a CPU). */
-/* Avança 1 tick de execução nas CPUs ocupadas, desconta capacidade dos
- * servidores e trata conclusões ou estouro de quantum. */
 static void executar(Simulacao *s)
 {
-    Estado *e = &s->atual;
-
-    for (int c = 0; c < e->ncpus; c++)
+    /* Para cada tarefa na CPU: gasta 1 unidade de trabalho e 1 de quantum,
+     * e então decide se ela (a) terminou esta execução, (b) esgotou o
+     * quantum e devolve a CPU, ou (c) segue executando. (a) e (b) são
+     * EVENTOS (precisa_escalonar). Roda depois do tick++ sem problema: não
+     * lê o tick, só contabiliza o intervalo [tick-1, tick) que acabou. */
+    Estado *executando = &s->atual;
+    for (int i = 0; i < executando->ntarefas; i++)
     {
-        CPU *executando = &e->cpus[c];
-        int idx = executando->tarefa;
-        TCB *tarefa;
-
-        if (idx < 0)
-            continue;
-
-        tarefa = &e->tarefas[idx];
-
-        /* [7.4][7.5][7.6] Consome 1 unidade de capacidade do servidor neste tick */
-        if (tarefa->servidor >= 0)
-            servidor_consumir(s, tarefa->servidor);
-
-        tarefa->exec_restante--;
-        if (e->quantum > 0)
-            tarefa->quantum_restante--;
-
-        if (tarefa->exec_restante <= 0)
+        TCB *tarefa = &executando->tarefas[i];
+        if (tarefa->estado == EST_EXECUTANDO)
         {
-            int srv_antigo = tarefa->servidor;
-            int fila_tmp[e->ntarefas];
-
-            soltar_cpu(e, tarefa);
-            tarefa->servidor = -1;
-            tarefa->quantum_restante = 0;
-            tarefa->ativacoes++;
-            s->precisa_escalonar = 1;
-
-            /* [7.4][7.6] Se o servidor ficou sem requisições na fila ou vinculadas:
-             * - PS perde a capacidade restante;
-             * - SS fecha o intervalo ativo e agenda a recarga do que consumiu. */
-            if (srv_antigo >= 0 && sim_fila_aperiodicas(e, fila_tmp) == 0)
+            /* [7.7] Aperiódica presa a um servidor: o tick sai também da
+             * capacidade dele (global, professor 03/12). servidor é -1
+             * em toda tarefa enquanto não existe servidor ([7.1]). */
+            if (tarefa->servidor >= 0)
+                servidor_consumir(s, tarefa->servidor);
+            tarefa->exec_restante--;
+            if (executando->quantum > 0 && tarefa->quantum_restante > 0)
             {
-                ps_descartar_capacidade_ociosa(e, srv_antigo);
-                ss_fechar_intervalo_se_ocioso(e, srv_antigo);
+                tarefa->quantum_restante--;
             }
-
-            if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
+            /* (a) Terminou esta execução: solta a CPU e conta mais uma. Na
+             * 10a vira CONCLUIDA (req. 4.4); antes disso volta a INATIVA e
+             * espera a próxima chegada do período. */
+            if (tarefa->exec_restante <= 0)
             {
-                tarefa->estado = EST_CONCLUIDA;
-                tarefa->pendentes = 0; /* fez as 10: acabou */
+                soltar_cpu(executando, tarefa);
+                tarefa->servidor = -1;
+                tarefa->quantum_restante = 0;
+                tarefa->ativacoes++;
+                if (foi_a_ultima_execucao(tarefa)) /* [6.5] */
+                {
+                    tarefa->estado = EST_CONCLUIDA;
+                    tarefa->pendentes = 0; /* fez as 10: acabou */
+                }
+                else if (tarefa->pendentes > 0)
+                {
+                    /* Já havia outra execução esperando: o prazo dela conta
+                     * da chegada DELA (periódica: um período depois da que
+                     * acabou de terminar). */
+                    int chegada = tcb_chegada_pendente(tarefa, 1); /* [6.5] */
+                    tarefa->pendentes--;
+                    ativar_tarefa(tarefa, chegada);
+                }
+                else
+                {
+                    tarefa->estado = EST_INATIVA;
+                }
+                s->precisa_escalonar = 1; /* EVENTO: término, CPU livre */
             }
-            else if (tarefa->pendentes > 0)
+            /* (b) Quantum esgotado com trabalho por fazer: devolve a CPU e
+             * volta para a fila. quantum 0 no arquivo = sem limite, por
+             * isso o "quantum > 0". */
+            else if (executando->quantum > 0 && tarefa->quantum_restante <= 0)
             {
-                /* Ocorrência esporádica enfileirada: reinicia para a próxima execução
-                 * já desvinculada (tarefa->servidor == -1) para entrar na fila global. */
-                tarefa->pendentes--;
-                tarefa->exec_restante = tarefa->duracao;
-                tarefa->deadline_abs = e->tick + tarefa->prazo;
+                soltar_cpu(executando, tarefa);
                 tarefa->estado = EST_PRONTA;
+                s->precisa_escalonar = 1; /* EVENTO: fim de quantum */
             }
-            else
-            {
-                tarefa->estado = EST_INATIVA;
-            }
-        }
-        else if (e->quantum > 0 && tarefa->quantum_restante <= 0)
-        {
-            /* Estouro de quantum (Round-Robin): volta para PRONTA mantendo
-             * tarefa->servidor vinculado até concluir a execução. */
-            soltar_cpu(e, tarefa);
-            tarefa->estado = EST_PRONTA;
-            s->precisa_escalonar = 1;
         }
     }
 }
