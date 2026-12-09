@@ -47,6 +47,11 @@ void sim_liberar(Simulacao *s);
  * devolve 0: elas concorrem direto, na fila de prontos (professor 26/11). */
 int sim_fila_aperiodicas(const Estado *e, int *fila);
 
+/* [7.7] Quantas aperiódicas/esporádicas presas ao servidor de índice 'srv'
+ * estão PRONTAS ou EXECUTANDO. O kernel usa para limitar o servidor pela
+ * capacidade; o gantt.c, para desenhar o retângulo do servidor ativo. */
+int presas_ao_servidor(const Estado *e, int srv);
+
 /* [8.7] Resultado do teste de escalonabilidade (req. B 3) para o estado 'e',
  * com as tarefas aceitas (sem as RECUSADAS): em *u a utilização e em
  * *limite o teto do algoritmo, já vezes o nº de CPUs -- a mesma conta que o

@@ -58,12 +58,7 @@ typedef enum {
  * de servidor (quem chama confere tipo == TIPO_SERVIDOR). */
 static int servidor_ativo(const Simulacao *s, int t, int i)
 {
-    const Estado *h = &s->historico[t];
-    for (int j = 0; j < h->ntarefas; j++)
-        if (h->tarefas[j].servidor == i &&
-            (h->tarefas[j].estado == EST_PRONTA || h->tarefas[j].estado == EST_EXECUTANDO))
-            return 1;
-    return 0;
+    return presas_ao_servidor(&s->historico[t], i) > 0; /* regra do kernel.c */
 }
 
 /* Descobre os eventos da tarefa `i` no instante `t`, comparando

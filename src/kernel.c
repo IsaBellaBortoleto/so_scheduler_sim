@@ -585,8 +585,9 @@ int sim_escalonabilidade(const Estado *e, double *u, double *limite)
  * servidor" e a capacidade global com as respostas de 26/11 e 03/12 [11.2]). */
 
 /* Quantas aperiódicas estão PRESAS ao servidor 'srv' (t->servidor, marcado
- * em servidores_pegar_da_fila) com uma execução em andamento. */
-static int presas_ao_servidor(const Estado *e, int srv)
+ * em servidores_pegar_da_fila) com uma execução em andamento. Pública: o
+ * gantt.c desenha o servidor ativo com a mesma regra. */
+int presas_ao_servidor(const Estado *e, int srv)
 {
     int n = 0;
     for (int i = 0; i < e->ntarefas; i++)
