@@ -838,7 +838,9 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
     {
         /* Com servidor, aperiódica e esporádica executam DENTRO dele (req.
          * B 1.1). Sem servidor, concorrem DIRETO com as periódicas
-         * (professor 26/11): o usuário é avisado, porque o enunciado fala
+         * (professor 26/11), como num Background Server implícito: só
+         * quando não há periódica pronta (professor 08/12, comparar_sem_sorteio
+         * em escalonador.c). O usuário é avisado, porque o enunciado fala
          * em servidor. Por isso um arquivo só de aperiódicas também é
          * simulável, e recusá-lo seria recusar arquivo válido (req. 3.3.7);
          * erro só sem tarefa nenhuma. Servidor não é tarefa: só reserva
@@ -860,7 +862,8 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
         }
         else if (aperiodicas > 0 && servidores == 0)
             diag_aviso(d, "%d tarefa(s) aperiodica(s)/esporadica(s) e nenhum servidor "
-                          "(BS, PS, DS, SS): elas concorrem direto com as periodicas",
+                          "(BS, PS, DS, SS): elas rodam como no Background Server, "
+                          "so quando nao ha periodica pronta",
                        aperiodicas);
     }
 

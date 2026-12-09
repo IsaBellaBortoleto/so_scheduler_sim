@@ -1,13 +1,15 @@
 # TESTE: aperiodicas e esporadicas SEM servidor concorrem DIRETO com as
-# periodicas (professor, 26/11). Prioridade (escalonador.c):
-#   esporadica: como periodica de periodo |P|
-#   aperiodica: perde de qualquer outra tarefa, mesmo com prazo, para nao
-#               interferir nas periodicas (req. B 1.1)
+# periodicas (professor, 26/11), como num Background Server implicito
+# (professor 08/12, cap. 2 secao 2.8.1). Prioridade (escalonador.c):
+#   aperiodica e esporadica: perdem de qualquer periodica, mesmo com prazo
+#               ou |P| menor, para nao interferir nelas (req. B 1.1)
+#   entre elas: com prazo antes (EDF); sem prazo, por chegada (FIFO)
 # RM, 1 CPU. U = 2/6 + 1/4 = 0,583 <= 0,828: o teste aceita as duas.
 # ESPERADO: 1 aviso (nenhum servidor); sem perda de prazo; fim no tick 56.
-#   tick 0: e1 (|P| 4 ganha da 1, periodo 6); ticks 1-2: 1
-#   ticks 3 e 5: a1 (chegou no 1, esperou a 1 terminar); tick 4: e1 de
-#   novo (2a ocorrencia), passando a frente da a1; a1 termina no tick 6.
+#   ticks 0-1: 1 (a e1 nao passa a frente, mesmo com |P| 4 < 6)
+#   tick 2: e1; tick 3: a1 (chegou no 1); tick 4: e1 de novo (2a
+#   ocorrencia, com prazo, passa a frente da a1); a1 termina no tick 5.
+#   (Ate 09/12 a e1 rodava no tick 0, como periodica de periodo 4.)
 RM;0;1
 1;E63946;0;2;6
 e1;2A9D8F;0;1;-4;;0,4

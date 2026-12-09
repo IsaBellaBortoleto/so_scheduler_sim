@@ -4,16 +4,19 @@ ARQUIVOS DE TESTE DO PROJETO B
 Secoes 6 a 8 do kanban: tarefas aperiodicas (periodo 0) e esporadicas
 (periodo negativo), servidores (BS, PS, DS, SS) e o teste de
 escalonabilidade. Sem servidor no arquivo elas concorrem DIRETO com as
-periodicas (professor, 26/11): a esporadica como periodica de periodo
-|P|, a aperiodica por ultimo. Com servidor, esperam na fila de
-aperiodicas ate um servidor pegar (req. B 1.1).
+periodicas (professor, 26/11), como num Background Server implicito
+(professor 08/12, cap. 2 secao 2.8.1): as duas ficam abaixo de todas as
+periodicas; entre elas, com prazo antes (EDF) e sem prazo por chegada
+(FIFO). Com servidor, esperam na fila de aperiodicas ate um servidor
+pegar (req. B 1.1).
 
 Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
 "Observado" = resultado de "executar tudo" em 23/11/2026.
 
-01_aperiodica.txt           observado (05/12): tick 37; 1 aviso (nenhum
-                            servidor); a1 executa nos ticks 3 e 5, a2 no 6;
-                            nenhum prazo perdido. (Ate 05/12 elas nao
+01_aperiodica.txt           observado (09/12): tick 37; 1 aviso (nenhum
+                            servidor); a1 no tick 3, a2 (com prazo) no 5,
+                            a1 termina no 6; nenhum prazo perdido. (Ate
+                            09/12, a1 no 5 e a2 no 6; ate 05/12 elas nao
                             executavam e a2 recebia X no tick 11.)
 
 02_esporadica.txt           observado (05/12): tick 37; 1 aviso; e1 chega
@@ -61,11 +64,11 @@ Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
                             nunca executa; nenhum prazo perdido; fim no
                             tick 37
 
-14_sem_servidor.txt         observado (05/12): RM, 1 CPU; 1 aviso (nenhum
-                            servidor); e1 (|P| 4) ganha da periodica 1
-                            (periodo 6) e a aperiodica a1 fica por ultimo
-                            (ticks 3 e 5, depois da 2a e1 no 4); nenhum
-                            prazo perdido; fim no tick 56
+14_sem_servidor.txt         observado (09/12): RM, 1 CPU; 1 aviso (nenhum
+                            servidor); a periodica 1 nos ticks 0-1, e1 no 2,
+                            a1 no 3, a 2a e1 (com prazo) no 4, a1 termina
+                            no 5; nenhum prazo perdido; fim no tick 56.
+                            (Ate 09/12 a e1, com |P| 4, ganhava da 1)
 
 erro_01_lista_eventos.txt   observado (07/12): carrega com 4 avisos; "x" e
                             "-3" nao sao instantes e so eles sao ignorados;

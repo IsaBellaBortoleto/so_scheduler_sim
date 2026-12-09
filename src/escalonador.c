@@ -71,21 +71,14 @@ static const struct { const char *nome; size_t desloc; } campos[] = {
 #define N_CAMPOS ((int)(sizeof campos / sizeof campos[0]))
 
 /* Valor do campo na posição 'desloc' (offsetof) da tarefa 't'.
- * Sem servidor no arquivo, aperiódica e esporádica concorrem direto com as
- * periódicas (professor 26/11). Lidos crus, alguns campos delas mentem:
- *   esporádica  "periodo" negativo ganharia de todas no RM: vale |P|, como
- *               periódica de período mínimo (é a mesma conta do teste de
- *               escalonabilidade, C/|P|, que a protege).
- *   aperiódica  sem prazo (0 = soft), "prazo" e "deadline_abs" a fariam a
- *               mais urgente: valem LONG_MAX (sem prazo = prazo infinito).
- *               Só decide entre aperiódicas: contra as outras ela já perde
- *               antes (comparar_sem_sorteio). */
+ * Aperiódica sem prazo (0 = soft): "prazo" e "deadline_abs" lidos crus a
+ * fariam a mais urgente; valem LONG_MAX (sem prazo = prazo infinito). Só
+ * decide entre tarefas de fundo: contra as outras ela já perde antes
+ * (comparar_sem_sorteio). */
 static long valor_em(const TCB *t, size_t desloc)
 {
     long v = *(const int *)((const char *)t + desloc);
 
-    if (t->tipo == TIPO_ESPORADICA && desloc == offsetof(TCB, periodo))
-        return labs(v);
     if (t->tipo == TIPO_APERIODICA && t->prazo <= 0 &&
         (desloc == offsetof(TCB, prazo) || desloc == offsetof(TCB, deadline_abs)))
         return LONG_MAX;
@@ -187,17 +180,33 @@ static int comparar_sem_sorteio(const Escalonador *esc, const TCB *a, const TCB 
     if (!esc->preemptivo && ea != eb)
         return (ea > eb) ? -1 : 1;
 
-    /* Aperiódica (sem servidor, professor 26/11) perde de qualquer outra
-     * tarefa, em qualquer algoritmo: só usa a CPU que sobra. Assim ela não
-     * interfere nas periódicas (req. B 1.1) e o teste de escalonabilidade,
-     * que não a conta (não tem período), continua valendo (req. B 3).
-     * Com prazo, o prazo dela conta e, se estourar, recebe o X. Entre
-     * aperiódicas valem os critérios abaixo: sem prazo, ordem de chegada
-     * (FIFO); com prazo, o algoritmo decide (EDF: o mais próximo), como na
-     * política do professor para a fila do servidor. */
-    int apa = (a->tipo == TIPO_APERIODICA), apb = (b->tipo == TIPO_APERIODICA);
-    if (apa != apb)
-        return apa ? 1 : -1;
+    /* Tarefas de FUNDO: aperiódica e esporádica que disputam sem servidor
+     * PS/DS/SS (sem servidor no arquivo, ou presas ao BS). Professor 08/12:
+     * "a resposta está no penúltimo parágrafo da seção do background server"
+     * (cap. 2, §2.8.1): as periódicas ficam com as prioridades mais altas e
+     * as aperiódicas com as mais baixas. Então a de fundo perde de qualquer
+     * outra, em qualquer algoritmo, e só usa a CPU que sobra: não interfere
+     * nas periódicas (req. B 1.1) e o teste de escalonabilidade, que não a
+     * conta, continua valendo (req. B 3). A esporádica também: antes ela
+     * concorria como periódica de período |P|, o que dava a ela prioridade
+     * acima de periódicas.
+     * Entre duas de fundo vale a política da fila do servidor (professor
+     * 26/11, servidor_escolher em kernel.c): com prazo antes de sem prazo,
+     * e entre as com prazo o deadline mais próximo (EDF); sem prazo, ordem
+     * de chegada (FIFO, pela ativação desta ocorrência). */
+    int fa = (a->tipo == TIPO_APERIODICA || a->tipo == TIPO_ESPORADICA);
+    int fb = (b->tipo == TIPO_APERIODICA || b->tipo == TIPO_ESPORADICA);
+    if (fa != fb)
+        return fa ? 1 : -1;
+    if (fa)
+    {
+        long da = valor_em(a, offsetof(TCB, deadline_abs));
+        long db = valor_em(b, offsetof(TCB, deadline_abs));
+        if (da != db)
+            return (da < db) ? -1 : 1;
+        if (a->ativacao != b->ativacao)
+            return (a->ativacao < b->ativacao) ? -1 : 1;
+    }
 
     /* (0) o algoritmo: o primeiro campo diferente decide. */
     for (int i = 0; i < esc->n_criterios; i++)

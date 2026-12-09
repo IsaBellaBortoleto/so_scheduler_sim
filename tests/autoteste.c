@@ -1403,10 +1403,11 @@ static void teste_aperiodicas(void)
     printf("autoteste: aperiodicas e esporadicas ... ok\n");
 }
 
-/* Sem servidor: concorrem direto (professor 26/11). Prioridade
- * (comparar_sem_sorteio e valor_em, escalonador.c): a esporadica como
- * periodica de periodo |P|; a aperiodica perde de qualquer outra tarefa,
- * em qualquer algoritmo, mesmo com prazo (req. B 1.1 e B 3). */
+/* Sem servidor: concorrem direto (professor 26/11), como num Background
+ * Server (professor 08/12, cap. 2 §2.8.1). Prioridade (comparar_sem_sorteio,
+ * escalonador.c): aperiodica e esporadica perdem de qualquer outra tarefa,
+ * em qualquer algoritmo, mesmo com prazo (req. B 1.1 e B 3); entre elas,
+ * com prazo antes (EDF) e sem prazo por chegada (FIFO). */
 static void teste_sem_servidor(void)
 {
     Simulacao s;
@@ -1414,20 +1415,21 @@ static void teste_sem_servidor(void)
     int fila[8];
     char m[160];
 
-    /* SEM SERVIDOR, RM (professor 26/11): concorrem direto, sem fila
-     * propria. e1 vale como periodica de periodo |P| = 3 e ganha da 1
-     * (periodo 4); a aperiodica a1 fica por ultimo.
-     * U = 1/4 + 1/3 = 0,583 <= 0,828: o teste aceita as duas.
-     * Tick 0: e1; tick 1: 1; tick 2: a1. */
+    /* SEM SERVIDOR, RM: concorrem direto, sem fila propria, mas como no
+     * BS. e1 (|P| = 3) NAO ganha da 1 (periodo 4) por ter "periodo menor":
+     * fica abaixo de todas as periodicas (professor 08/12). Entre as de
+     * fundo, e1 (prazo 3) antes de a1 (sem prazo).
+     * Tick 0: 1; tick 1: e1; tick 2: a1. */
     iniciar_de_texto(&s, "RM;0;1\n1;;0;1;4\ne1;;0;1;-3;;0\na1;;0;1;0");
     t = s.atual.tarefas;
-    assert(t[1].estado == EST_EXECUTANDO && t[0].estado == EST_PRONTA);
+    assert(t[0].estado == EST_EXECUTANDO && t[1].estado == EST_PRONTA);
     assert(sim_fila_aperiodicas(&s.atual, fila) == 0);
     sim_avancar(&s);
     t = s.atual.tarefas;
-    assert(t[1].estado == EST_CONCLUIDA && t[0].estado == EST_EXECUTANDO);
+    assert(t[1].estado == EST_EXECUTANDO && t[0].estado != EST_EXECUTANDO);
     assert(t[2].estado == EST_PRONTA);
     sim_avancar(&s);
+    assert(s.atual.tarefas[1].estado == EST_CONCLUIDA);
     assert(s.atual.tarefas[2].estado == EST_EXECUTANDO);
     sim_avancar(&s);
     t = s.atual.tarefas;

@@ -1,9 +1,11 @@
 # TESTE: tarefa aperiodica (periodo 0, req. B 1.2), sem servidor.
 # ESPERADO: carrega com 1 aviso (nenhum servidor: elas concorrem direto
-# com as periodicas, professor 26/11). A1 chega UMA vez, no tick 3; a
-# coluna "prox." mostra "--" depois disso. Sem periodo, a aperiodica fica
-# por ultimo: A1 executa no tick 3, perde a CPU para a 1 no tick 4 e
-# termina no 5. A2 (prazo 6) chega no 5 e executa no 6: sem X.
+# com as periodicas, professor 26/11, como num Background Server,
+# professor 08/12). A1 chega UMA vez, no tick 3; a coluna "prox." mostra
+# "--" depois disso. A aperiodica fica abaixo das periodicas: A1 executa
+# no tick 3 e perde a CPU para a 1 no tick 4. A2 (prazo 6) chega no 5 e,
+# entre as de fundo, com prazo vem antes (EDF): A2 no 5, A1 termina no 6.
+# Sem X. (Ate 09/12, A1 no 5 e A2 no 6.)
 # Nenhum prazo perdido; fim no tick 37.
 RM;0;1
 1;E63946;0;1;4;4
