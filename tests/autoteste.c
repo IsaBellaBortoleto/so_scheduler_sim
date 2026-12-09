@@ -1507,13 +1507,115 @@ static void teste_sem_servidor(void)
     printf("autoteste: sem servidor ... ok\n");
 }
 
-/* TODO [7][10.1]: servidores. Um caso por tipo, com os tempos das figuras
- * 2.14 (BS), 2.15 (PS), 2.16 (DS) e 2.17 (SS) multiplicados por 2, e:
- * aperiódica presa ao servidor até terminar; dois servidores nunca com a
- * mesma tarefa [7.8]; sem servidor, aperiódica concorre direto (prof 26/11). */
+/* Avanca a simulacao ate o tick 'alvo' (ou ate ela terminar). */
+static void avancar_ate(Simulacao *s, int alvo)
+{
+    while (s->atual.tick < alvo && sim_avancar(s))
+        ;
+}
+
+/* [7] Servidores (kernel.c): recarga, consumo, prioridade herdada do
+ * servidor e o BS por ultimo. "Sem servidor" fica em teste_sem_servidor.
+ * Os mesmos casos estao em tests/projeto_b (09 e 13) com o ESPERADO. */
 static void teste_servidores(void)
 {
-    printf("autoteste: servidores ... pendente\n");
+    Simulacao s;
+    TCB *t;
+
+    /* SS com capacidade GLOBAL em 2 CPUs (arquivo 13, exemplo do professor
+     * x2): A1 e A2 gastam 2 por tick, 10 -> 0 no fim do tick 14; esperam
+     * presas ao SS; reposicao de 10 em 10 + 20 = 30; terminam no 31 e a
+     * reposicao dos 2 gastos no 30 fica para 50. */
+    iniciar_de_texto(&s, "RM;0;2\nSS01;;0;10;20\nA1;;10;6;0\nA2;;10;6;0");
+    t = s.atual.tarefas;
+    assert(t[0].capacidade == 10); /* cheio no ingresso [7.1] */
+    avancar_ate(&s, 10);
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_EXECUTANDO && t[2].estado == EST_EXECUTANDO);
+    assert(t[1].servidor == 0 && t[2].servidor == 0);
+    avancar_ate(&s, 15);
+    t = s.atual.tarefas;
+    assert(t[0].capacidade == 0 && t[1].estado == EST_PRONTA && t[2].estado == EST_PRONTA);
+    assert(t[1].servidor == 0 && t[1].exec_restante == 1); /* presa, esperando */
+    assert(t[0].n_recargas == 1 && t[0].recarga_tick[0] == 30 && t[0].recarga_qtd[0] == 10);
+    avancar_ate(&s, 29);
+    assert(s.atual.tarefas[1].estado == EST_PRONTA);
+    avancar_ate(&s, 30);
+    t = s.atual.tarefas;
+    assert(t[0].capacidade == 10 && t[1].estado == EST_EXECUTANDO);
+    avancar_ate(&s, 31);
+    t = s.atual.tarefas;
+    assert(s.terminada); /* o servidor nao segura o fim */
+    assert(t[1].estado == EST_CONCLUIDA && t[2].estado == EST_CONCLUIDA);
+    assert(t[0].capacidade == 8 && t[0].recarga_tick[0] == 50 && t[0].recarga_qtd[0] == 2);
+    /* O TCB do servidor nunca disputa CPU nem perde prazo. */
+    assert(t[0].estado == EST_INATIVA && t[0].perdeu_prazo == 0);
+    sim_liberar(&s);
+
+    /* PS x DS (7.4 e 7.5), mesmo arquivo: T1 (P4) e o servidor (Cs 2,
+     * Ps 8); A1 chega em 3. O PS fica sem aperiodica no tick 0 e perde a
+     * capacidade: A1 espera a recarga do 8 (no 8 roda T1, que tem P menor)
+     * e roda no 9. O DS conserva: A1 roda ja no 3. */
+    iniciar_de_texto(&s, "RM;0;1\nT1;;0;1;4\nPS01;;0;2;8\nA1;;3;1;0");
+    assert(s.atual.tarefas[1].capacidade == 0);
+    avancar_ate(&s, 3);
+    assert(s.atual.tarefas[2].estado == EST_PRONTA);
+    avancar_ate(&s, 8);
+    t = s.atual.tarefas;
+    assert(t[1].capacidade == 2 && t[0].estado == EST_EXECUTANDO && t[2].servidor == 1);
+    avancar_ate(&s, 9);
+    assert(s.atual.tarefas[2].estado == EST_EXECUTANDO);
+    sim_liberar(&s);
+
+    iniciar_de_texto(&s, "RM;0;1\nT1;;0;1;4\nDS01;;0;2;8\nA1;;3;1;0");
+    assert(s.atual.tarefas[1].capacidade == 2);
+    avancar_ate(&s, 3);
+    t = s.atual.tarefas;
+    assert(t[2].estado == EST_EXECUTANDO && t[2].servidor == 1);
+    avancar_ate(&s, 4);
+    assert(s.atual.tarefas[1].capacidade == 1); /* o que sobrou fica */
+    sim_liberar(&s);
+
+    /* [7.7] A presa disputa com o periodo DO SERVIDOR: PS01 (P5) ganha de
+     * T1 (P10), e a aperiodica que chega no tick 0 ja entra nele. */
+    iniciar_de_texto(&s, "RM;0;1\nPS01;;0;2;5\nA1;;0;2;0\nT1;;0;1;10");
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_EXECUTANDO && t[1].servidor == 0);
+    assert(t[2].estado == EST_PRONTA);
+    avancar_ate(&s, 2);
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_CONCLUIDA && t[2].estado == EST_EXECUTANDO);
+    sim_liberar(&s);
+
+    /* [7.8] Capacidade 1 com 2 CPUs: o servidor so pega UMA aperiodica e
+     * so ela ocupa CPU (a capacidade nao estoura no tick). A outra fica na
+     * fila, sem servidor, com a CPU livre. */
+    iniciar_de_texto(&s, "RM;0;2\nPS01;;0;1;10\nA1;;0;2;0\nA2;;0;2;0");
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_EXECUTANDO && t[1].servidor == 0);
+    assert(t[2].estado == EST_PRONTA && t[2].servidor == -1);
+    avancar_ate(&s, 1);
+    t = s.atual.tarefas;
+    assert(t[0].capacidade == 0 && t[1].estado == EST_PRONTA && t[1].servidor == 0);
+    sim_liberar(&s);
+
+    /* BS (figura 2.14 x2, arquivo 09): as aperiodicas so rodam com a fila
+     * de prontos vazia. C (chega em 10) roda em 32-33 e D (24) em 34-35. */
+    iniciar_de_texto(&s, "RM;0;1\nA;;0;8;20\nB;;0;16;40\nBS01;;0;1;0\nC;;10;2;0\nD;;24;2;0");
+    avancar_ate(&s, 31);
+    t = s.atual.tarefas;
+    assert(t[1].estado == EST_EXECUTANDO && t[3].estado == EST_PRONTA);
+    avancar_ate(&s, 32);
+    t = s.atual.tarefas;
+    assert(t[3].estado == EST_EXECUTANDO && t[3].servidor == 2);
+    avancar_ate(&s, 34);
+    t = s.atual.tarefas;
+    assert(t[3].estado == EST_CONCLUIDA && t[4].estado == EST_EXECUTANDO);
+    avancar_ate(&s, 36);
+    assert(s.atual.cpus[0].tarefa == -1);
+    sim_liberar(&s);
+
+    printf("autoteste: servidores ... ok\n");
 }
 
 /* Quantos avisos de 'd' contem 'trecho'. O parser tambem avisa (ex.
