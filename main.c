@@ -30,14 +30,15 @@
 #include <stdio.h>
 #include <string.h>
 
-/* Porta do servidor local. Fixa porque o usuario nunca precisa digita-la:
- * o proprio programa abre o navegador ja no endereco certo. */
+/* Portas do servidor local: a 1a livre entre 8080 e 8089. O usuario nunca
+ * precisa digita-la: o proprio programa abre o navegador no endereco certo
+ * e o imprime nesta janela. */
 #define PORTA_PADRAO 8080
+#define N_PORTAS 10
 
 int main(void)
 {
     Simulacao sim;
-    int porta = PORTA_PADRAO;
 
     /* Tem que ser a PRIMEIRA coisa. config_carregar_texto/sim_iniciar procuram o
      * algoritmo do arquivo pelo nome na tabela de escalonadores; com a
@@ -61,21 +62,22 @@ int main(void)
      * pedir a pagina cedo demais e mostrar "conexao recusada".
      *
      * servidor_iniciar so retorna se NAO conseguiu abrir a porta (devolve 0);
-     * quando consegue, fica atendendo pedidos ate o programa ser fechado. */
+     * quando consegue, fica atendendo pedidos ate o programa ser fechado.
+     *
+     * Porta ocupada -> tenta a proxima. Antes o programa supunha que a 8080
+     * ocupada era outra janela do simulador e abria o navegador nela; num PC
+     * com OUTRO programa na 8080, o navegador mostrava a pagina desse
+     * programa ("404 Cannot locate document"). Uma segunda janela do
+     * simulador agora so ganha outra porta: duas simulacoes independentes. */
+    for (int porta = PORTA_PADRAO; porta < PORTA_PADRAO + N_PORTAS; porta++)
+        if (servidor_iniciar(&sim, porta))
+            return 0;
 
-    if (!servidor_iniciar(&sim, porta)) {
-        /* Porta ocupada: quase sempre e outra janela do simulador, que ja
-         * esta servindo a pagina. Em vez de so reclamar (com dois cliques a
-         * janela fecharia antes de dar para ler), abre o navegador nessa
-         * pagina. Caso raro: se quem ocupa a 8080 for OUTRO programa, o
-         * navegador mostra a pagina dele ou um erro. */
-        printf("O simulador ja esta aberto em outra janela; "
-               "abrindo a pagina dele no navegador.\n");
-        servidor_abrir_navegador(porta);
-        sim_liberar(&sim);
-        return 0;
-    }
-
-    sim_liberar(&sim);
+    /* Nenhuma porta abriu. O getchar segura a janela: com dois cliques no
+     * .exe ela fecharia antes de dar para ler. */
+    printf("Nao foi possivel abrir nenhuma porta entre %d e %d.\n"
+           "Feche outros programas que usem essas portas e tente de novo.\n"
+           "Tecle Enter para sair.\n", PORTA_PADRAO, PORTA_PADRAO + N_PORTAS - 1);
+    getchar();
     return 0;
 }
