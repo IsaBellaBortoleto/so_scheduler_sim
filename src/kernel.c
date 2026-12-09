@@ -646,27 +646,23 @@ static int servidor_pode_executar(const Estado *e, int srv_idx)
  * professor 26/11): aperiódica SEM prazo (prazo 0) -> FIFO (a 1ª da fila,
  * que sim_fila_aperiodicas já entrega em ordem de chegada); COM prazo ->
  * o prazo conta (EDF: menor deadline_abs). Sem nada explícito -> FIFO.
- * Devolve o índice da tarefa escolhida ou -1 (fila vazia). */
-static int servidor_escolher(const Estado *e, int srv, const int *fila, int n)
+ * Devolve a POSIÇÃO da escolhida em 'fila' (n > 0: quem chama garante),
+ * para tirá-la da fila sem procurar de novo. */
+static int servidor_escolher(const Estado *e, const int *fila, int n)
 {
-    int melhor;
-    (void)srv;
+    int melhor = 0;
 
-    if (n <= 0)
-        return -1;
-
-    melhor = fila[0];
     for (int i = 1; i < n; i++)
     {
-        const TCB *ta = &e->tarefas[melhor];
+        const TCB *ta = &e->tarefas[fila[melhor]];
         const TCB *tb = &e->tarefas[fila[i]];
         int pa = tem_prazo(ta);
         int pb = tem_prazo(tb);
 
         if (!pa && pb)
-            melhor = fila[i];
+            melhor = i;
         else if (pa && pb && tb->deadline_abs < ta->deadline_abs)
-            melhor = fila[i];
+            melhor = i;
     }
     return melhor;
 }
@@ -810,7 +806,7 @@ static void servidores_pegar_da_fila(Simulacao *s)
             int srv_idx = servidores[k];
             const TCB *srv = &e->tarefas[srv_idx];
             int limite = e->ncpus;
-            int escolhida;
+            int pos;
 
             if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
                 continue;
@@ -826,26 +822,15 @@ static void servidores_pegar_da_fila(Simulacao *s)
             if (vinculadas[k] >= limite)
                 continue;
 
-            escolhida = servidor_escolher(e, srv_idx, fila, n_fila);
-            if (escolhida < 0)
-                continue;
-
-            /* Vincula ao servidor e remove imediatamente da fila global */
-            e->tarefas[escolhida].servidor = srv_idx;
+            /* Vincula ao servidor e tira da fila global na hora: nenhum
+             * outro servidor a vê nesta rodada (req. B 2.2). */
+            pos = servidor_escolher(e, fila, n_fila);
+            e->tarefas[fila[pos]].servidor = srv_idx;
             vinculadas[k]++;
             pegou_alguma = 1;
             s->precisa_escalonar = 1;
-
-            for (int pos = 0; pos < n_fila; pos++)
-            {
-                if (fila[pos] == escolhida)
-                {
-                    memmove(&fila[pos], &fila[pos + 1],
-                            (size_t)(n_fila - pos - 1) * sizeof(int));
-                    n_fila--;
-                    break;
-                }
-            }
+            memmove(&fila[pos], &fila[pos + 1], (size_t)(n_fila - pos - 1) * sizeof(int));
+            n_fila--;
         }
 
         if (!pegou_alguma)
