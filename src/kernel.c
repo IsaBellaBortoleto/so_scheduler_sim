@@ -42,7 +42,17 @@
 #include <string.h>
 #include <math.h>
 
-static int existe_servidor(const Estado *e);
+/* Há algum servidor no arquivo? Decide se aperiódica e esporádica esperam
+ * na fila de aperiódicas (com servidor) ou concorrem direto (sem). O
+ * servidor é reconhecido no config.c pelo id (BS, PS, DS ou SS + número,
+ * servidor_pelo_id). */
+static int existe_servidor(const Estado *e)
+{
+    for (int i = 0; i < e->ntarefas; i++)
+        if (e->tarefas[i].tipo == TIPO_SERVIDOR)
+            return 1;
+    return 0;
+}
 
 /* Devolve 1 se TODAS as tarefas estão EST_CONCLUIDA (com ntarefas==0 também:
  * nada pra simular). Usada por sim_iniciar/sim_avancar pra decidir
@@ -280,18 +290,6 @@ static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
         return 1;
 
     return t->servidor >= 0 && servidor_pode_executar(e, t->servidor);
-}
-
-/* Há algum servidor no arquivo? Decide se aperiódica e esporádica esperam
- * na fila de aperiódicas (com servidor) ou concorrem direto (sem). O
- * servidor é reconhecido no config.c pelo id (BS, PS, DS ou SS + número,
- * servidor_pelo_id). */
-static int existe_servidor(const Estado *e)
-{
-    for (int i = 0; i < e->ntarefas; i++)
-        if (e->tarefas[i].tipo == TIPO_SERVIDOR)
-            return 1;
-    return 0;
 }
 
 /* O servidor 'srv' está em vigor neste tick: é servidor, não foi recusado
