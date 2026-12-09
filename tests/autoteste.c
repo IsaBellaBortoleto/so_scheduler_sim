@@ -1734,13 +1734,14 @@ static void teste_escalonabilidade(void)
     assert(s.atual.tarefas[1].estado == EST_RECUSADA);
     sim_liberar(&s);
 
-    /* Esporadica sem servidor conta C/|P| [8.4]: 0,6 + 0,2 = 0,8 passa;
-     * 0,6 + 0,4 = 1,0 > 0,828 recusa. */
-    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\ne1;;0;1;-5;;0", -1, SERV_NENHUM);
+    /* Esporadica sem servidor fica fora [8.4]: roda como no BS (professor
+     * 08/12), sem reservar CPU. 0,6 + 2/5 seria 1,0 > 0,828, e mesmo assim
+     * passa; C = 3 > |P| = 2 tambem passa (perde o prazo, com X). */
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\ne1;;0;2;-5;;0", -1, SERV_NENHUM);
     assert(avisos_com(&d, "impedida") == 0);
     sim_liberar(&s);
-    iniciar_testando(&s, &d, "RM;0;1\n1;;0;3;5\ne1;;0;2;-5;;0", -1, SERV_NENHUM);
-    assert(s.atual.tarefas[1].estado == EST_RECUSADA);
+    iniciar_testando(&s, &d, "RM;0;1\n1;;0;1;10\ne1;;0;3;-2;;0,2", -1, SERV_NENHUM);
+    assert(avisos_com(&d, "impedida") == 0 && s.atual.tarefas[1].estado != EST_RECUSADA);
     sim_liberar(&s);
 
     /* Com servidor, a esporadica ja esta no Cs/Ps dele e fica fora: PS 1/5

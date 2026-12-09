@@ -408,8 +408,9 @@ static int ler_lista_eventos(Diagnostico *d, int linha, TCB *t, char *texto)
  * Devolve 1 se respeita; 0 se não, com AVISO em d.
  *
  * Quem viola é IGNORADA com aviso e o resto do arquivo carrega (sugestão do
- * professor, 19/11). Por quê: o |periodo| é a promessa de pior caso que
- * deixa a esporádica entrar no teste de escalonabilidade (U <= C/|P|). Uma
+ * professor, 19/11). Por quê: o |periodo| é a promessa de pior caso da
+ * esporádica: no máximo C a cada |P|, o que permite dimensionar o servidor
+ * que vai atendê-la (Cs/Ps >= C/|P|). Uma
  * tarefa que quebra a promessa não pode ser analisada, mas as outras
  * tarefas do arquivo continuam válidas. O aviso mostra os instantes do
  * arquivo (sem o ingresso), que é o que o usuário escreveu. */

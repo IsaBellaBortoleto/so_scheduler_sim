@@ -110,9 +110,11 @@ erro_06_recusa_ds_equacao_19.txt
                             no tick 3; fim no tick 47
 
 erro_07_esporadica_c_maior_que_p.txt
-                            observado (09/12): 2 avisos (nenhum servidor;
-                            e1 impedida: C = 3 > periodo = 2); e1 nunca
-                            executa; fim no tick 91
+                            observado (09/12, regra do BS): 1 aviso
+                            (nenhum servidor); e1 fica fora do teste de U,
+                            roda nos ticks 1-6 e perde o prazo nos ticks 2
+                            e 4; a periodica 1 nao perde; fim no tick 91.
+                            (Antes era recusada: C = 3 > periodo = 2)
 
 erro_08_algoritmo_inexistente_com_servidor.txt
                             observado (09/12): 1 aviso (XYZ nao existe,

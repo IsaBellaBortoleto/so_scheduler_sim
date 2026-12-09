@@ -329,16 +329,15 @@ static int servidor_em_vigor(const Estado *e, const TCB *srv)
  *         em ln((U_DS + 2) / (2 U_DS + 1)) * ncpus (equação [19]); no EDF o
  *         DS é só mais uma periódica (professor 26/11: "o servidor é uma
  *         tarefa periódica e deve ser tratado como tal").
- *   [8.4] Esporádica = periódica de período |P| (C/|P|) SÓ sem servidor no
- *         arquivo, quando concorre direto (professor 26/11). Com servidor,
- *         a carga dela já está no Cs/Ps do servidor: somar de novo contaria
- *         duas vezes.
- *         DECISÃO [8.4]: a APERIÓDICA fica fora da conta e não passa por
- *         garantia na chegada (é aceita sempre):
- *           - com servidor, o Cs/Ps dele já reserva a CPU para ela: é isso
- *             que o servidor é (cap. 2.8); somá-la seria contar duas vezes;
- *           - sem servidor, ela concorre direto (professor 26/11), sem
- *             período nem taxa: não há utilização para somar;
+ *   [8.4] DECISÃO: APERIÓDICA e ESPORÁDICA ficam fora da conta e não
+ *         passam por garantia na chegada (são aceitas sempre):
+ *           - com servidor, o Cs/Ps dele já reserva a CPU para elas: é isso
+ *             que o servidor é (cap. 2.8); somá-las seria contar duas vezes;
+ *           - sem servidor, rodam como no Background Server (professor
+ *             08/12, cap. 2.8.1): só na CPU que sobra, abaixo de todas as
+ *             periódicas. Não reservam CPU, então não há utilização para
+ *             somar, e as periódicas ficam garantidas de qualquer jeito
+ *             (até 09/12 a esporádica sem servidor contava C/|P|);
  *           - prazo 0 = soft (tem_prazo): não há o que garantir;
  *           - garantir cada chegada exigiria prever a capacidade e as
  *             recargas futuras de cada tipo de servidor (PS, DS, SS), e
@@ -358,14 +357,20 @@ static int servidor_em_vigor(const Estado *e, const TCB *srv)
 #define FOLGA_U 1e-9
 
 /* Quanto UMA tarefa pesa em U; 0 = fica fora da conta. */
-static double carga(const TCB *t, int tem_servidor)
+static double carga(const TCB *t)
 {
     int p = abs(t->periodo); /* esporádica: período negativo = intervalo mínimo */
     int div = (t->prazo > 0 && t->prazo < p) ? t->prazo : p; /* [8.2] C/D se D < P */
 
-    /* Fora: RECUSADA, aperiódica e esporádica com servidor [8.4], BS [8.3]. */
-    if (t->estado == EST_RECUSADA || t->tipo == TIPO_APERIODICA || t->tipo_servidor == SERV_BS ||
-        (t->tipo == TIPO_ESPORADICA && tem_servidor))
+    /* Fora: RECUSADA, BS [8.3], aperiódica e esporádica [8.4]. Com
+     * servidor, o Cs/Ps dele já reserva a CPU para elas (somar contaria duas
+     * vezes). Sem servidor, rodam como no Background Server (professor
+     * 08/12): só na CPU que sobra, sem reservar nada, e as periódicas ficam
+     * garantidas de qualquer jeito. Por isso também não passam pelo
+     * C <= min(D, P) de escalonabilidade_admitir: se não couberem, perdem o
+     * prazo e recebem o X. */
+    if (t->estado == EST_RECUSADA || t->tipo == TIPO_APERIODICA ||
+        t->tipo == TIPO_ESPORADICA || t->tipo_servidor == SERV_BS)
         return 0.0;
     return div > 0 ? (double)t->duracao / div : 0.0;
 }
@@ -375,7 +380,6 @@ static double carga(const TCB *t, int tem_servidor)
  * (o n da fórmula do RM). 'ate' = ntarefas - 1 olha o conjunto inteiro. */
 static double utilizacao(const Estado *e, int ate, int *n, double *u_ds)
 {
-    int tem_servidor = existe_servidor(e);
     double u = 0.0;
 
     *n = 0;
@@ -383,7 +387,7 @@ static double utilizacao(const Estado *e, int ate, int *n, double *u_ds)
     for (int i = 0; i <= ate; i++)
     {
         const TCB *t = &e->tarefas[i];
-        double c = carga(t, tem_servidor);
+        double c = carga(t);
         if (c <= 0.0)
             continue;
         (*n)++;
@@ -444,7 +448,7 @@ static int escalonabilidade_admitir(const Estado *e, int ate, int quem,
      * Servidor fora: capacidade global (professor 03/12), e Cs/Ps > ncpus
      * já reprova no conjunto. */
     const TCB *q = &e->tarefas[quem];
-    if (q->tipo != TIPO_SERVIDOR && carga(q, existe_servidor(e)) > 1.0 + FOLGA_U)
+    if (q->tipo != TIPO_SERVIDOR && carga(q) > 1.0 + FOLGA_U)
     {
         int p = abs(q->periodo), d = (q->prazo > 0 && q->prazo < p) ? q->prazo : p;
         snprintf(motivo, tam,
@@ -511,12 +515,11 @@ static void escalonabilidade_testar_carga(Estado *e, Diagnostico *d)
 static int escalonabilidade_edicao(const Estado *e, int i, const TCB *antes,
                                    const char *campo, char *motivo, int tam)
 {
-    int tem_servidor = existe_servidor(e);
     char base[MAX_DIAG_TXT];
 
     if (limite_utilizacao(e, 0) < 0)
         return 1;
-    if (carga(&e->tarefas[i], tem_servidor) <= carga(antes, tem_servidor))
+    if (carga(&e->tarefas[i]) <= carga(antes))
         return 1;
     if (escalonabilidade_admitir(e, e->ntarefas - 1, i, base, sizeof base))
         return 1;
@@ -564,9 +567,7 @@ int sim_escalonabilidade(const Estado *e, double *u, double *limite)
  * em dois lugares: servidores_pegar_da_fila pega no máximo
  * min(ncpus, capacidade) e o escalonar() (vagas_srv) não põe nas CPUs mais
  * presas do que a capacidade. Quem quiser o exemplo exato usa ticks x2.
- *
- * Diagrama: diagramas/projeto_b_servidores.puml (atualizar BS, "sem
- * servidor" e a capacidade global com as respostas de 26/11 e 03/12 [11.2]). */
+ */
 
 /* Quantas aperiódicas estão PRESAS ao servidor 'srv' (t->servidor, marcado
  * em servidores_pegar_da_fila) com uma execução em andamento. Pública: o
@@ -743,9 +744,9 @@ static void servidores_ociosos(Simulacao *s)
 
 /* [7.2][7.8] Cada servidor que pode atender RETIRA tarefas da fila global
  * (servidor_escolher) e marca t->servidor: a tarefa some da fila de todos
- * os outros (req. B 2.2) e fica com ESTE servidor até terminar (professor
- * 26/11), mesmo perdendo CPU ou capacidade. Como a capacidade é global
- * (professor 03/12), um servidor pode ter VÁRIAS presas a ele, uma por CPU
+ * os outros (req. B 2.2) e fica com ESTE servidor até terminar,
+ * mesmo perdendo CPU ou capacidade. Como a capacidade é global,
+ * um servidor pode ter VÁRIAS presas a ele, uma por CPU
  * que conseguir. Pegar = EVENTO (precisa_escalonar).
  * Quantas: até min(ncpus, capacidade) presas por servidor (BS: ncpus).
  * Ordem: PS/DS/SS pelo algoritmo ativo, o BS por último; e uma por RODADA
