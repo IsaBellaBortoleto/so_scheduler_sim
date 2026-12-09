@@ -192,7 +192,12 @@ teste_oficial_professor.txt observado (08/12): fim no tick 136; nenhum
                             ou esporadica (a2, 15 e esp02), que dependem
                             da capacidade dos servidores; nenhuma
                             periodica perde. A esp02 (ingresso 7, lista
-                            7,10,...) so chega no tick 14: conferir
+                            7,10,...) chega no tick 14, e esta certo: a
+                            lista e relativa ao ingresso (req. B 1.3),
+                            entao 7 + 7 = 14, 7 + 10 = 17, ...
+                            Conferido de novo em 09/12, depois da regra
+                            do BS sem servidor: nada mudou (o arquivo tem
+                            servidores)
 
 Regra das listas (o enunciado so define "instante01,instante02,..."):
 um arquivo nesse formato nunca e recusado (req. 3.3.7). Fora de ordem e
