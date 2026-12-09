@@ -105,11 +105,8 @@ autoteste (teste_servidores), que falha se o comportamento mudar.
                             ss04 atende a1. Substitui o erro_02 planejado:
                             id fora do padrao nao recusa o arquivo (req.
                             3.3.7), como nas listas de eventos
-                            observado (08/12): 2 avisos (BSx e PS); o DS03
-                            com periodo 0 NAO e ignorado: carrega, atende
-                            a1 no tick 2 e nunca recarrega. Falta o TODO
-                            [7.1] do config.c (periodo > 0 no PS/DS/SS).
-                            Fim no tick 92
+                            observado (08/12): igual ao esperado; o ss04
+                            atende a1 no tick 3; fim no tick 92
 
 teste_oficial_professor.txt observado (08/12): fim no tick 136; nenhum
                             aviso; 7 prazos perdidos, todos de aperiodica

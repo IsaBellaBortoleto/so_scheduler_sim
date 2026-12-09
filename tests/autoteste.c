@@ -1615,6 +1615,23 @@ static void teste_servidores(void)
     assert(s.atual.cpus[0].tarefa == -1);
     sim_liberar(&s);
 
+    /* [7.1] PS, DS e SS sem periodo > 0 nao recarregariam: so a linha e
+     * ignorada, com aviso (req. 3.3.7). O BS nao usa periodo e fica. */
+    {
+        static Diagnostico d;
+        Estado e;
+
+        memset(&d, 0, sizeof d);
+        assert(config_carregar_texto("RM;0;1\n1;;0;1;5\nDS03;;0;1;0\n"
+                                     "PS01;;0;1;-4;;3\nBS01;;0;1;0\na1;;2;1;0",
+                                     &e, &d) == 1);
+        assert(e.ntarefas == 3 && strcmp(e.tarefas[1].id, "BS01") == 0);
+        assert(d.n_avisos == 2);
+        assert(strstr(d.avisos[0], "servidor \"DS03\" ignorado: periodo 0"));
+        assert(strstr(d.avisos[1], "servidor \"PS01\" ignorado: periodo -4"));
+        estado_liberar(&e);
+    }
+
     printf("autoteste: servidores ... ok\n");
 }
 
@@ -1629,8 +1646,8 @@ static int avisos_com(const Diagnostico *d, const char *trecho)
 }
 
 /* Carrega 'texto' e inicia, com os avisos em 'd'. Se servidor >= 0, a
- * tarefa nessa posicao vira servidor do tipo 'tipo' ANTES do teste: o
- * parser ainda nao reconhece BSxx/PSxx/DSxx/SSxx (TODO [7.1]). */
+ * tarefa nessa posicao vira servidor do tipo 'tipo' ANTES do teste (assim
+ * o caso usa ids comuns, sem depender do reconhecimento BSxx/PSxx...). */
 static void iniciar_testando(Simulacao *s, Diagnostico *d, const char *texto,
                              int servidor, TipoServidor tipo)
 {

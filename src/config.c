@@ -429,11 +429,8 @@ static int intervalo_minimo_ok(Diagnostico *d, int linha, const TCB *t)
 
 /* [7.1] O id diz se a linha é um SERVIDOR (req. B 2): BSxx, PSxx, DSxx ou
  * SSxx, sem diferenciar maiúsculas (req. 3.3.2), "xx" um inteiro.
- * TODO [7.1]: implementar. Hoje devolve SERV_NENHUM para todo id, então
- * nenhum servidor é criado e a simulação fica igual à de antes. Ao
- * implementar, decidir (e comentar) o que fazer com "BS" sem número e
- * "BSx" com letra: tarefa comum com aviso (preferir aviso a recusar,
- * req. 3.3.7) ou erro de id de servidor inválido (teste erro_02). */
+ * DECISÃO: "BS" sem número ou "BSx" com letra vira tarefa COMUM, com aviso,
+ * e o arquivo carrega (preferir aviso a recusar, req. 3.3.7; teste 15). */
 static TipoServidor servidor_pelo_id(const char *id, Diagnostico *d, int linha)
 {
     char upper[MAX_ID];
@@ -656,12 +653,23 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
 
         /* [7.1] Servidor: tipo pelo id; duracao = Cs e periodo = Ps
          * (req. B 2.1). A capacidade começa cheia na chegada do servidor
-         * (ativar, kernel.c). TODO [7.1]: com o tipo certo, conferir
-         * periodo > 0 (menos no BS, que segue o capítulo e não usa
-         * capacidade nem período — professor 26/11). */
+         * (ativar, kernel.c).
+         * PS, DS e SS precisam de periodo > 0: a capacidade é recarregada a
+         * cada período (cap. 2.8.1). Sem ele o servidor gastaria a primeira
+         * capacidade e nunca mais recarregaria. Como nas listas de eventos,
+         * isso não recusa o arquivo (req. 3.3.7): só esta linha é ignorada,
+         * com aviso. O BS fica de fora: não usa capacidade nem período
+         * (professor 26/11). */
         t.tipo_servidor = servidor_pelo_id(t.id, d, num);
         if (t.tipo_servidor != SERV_NENHUM)
             t.tipo = TIPO_SERVIDOR;
+        if (t.tipo_servidor != SERV_NENHUM && t.tipo_servidor != SERV_BS && t.periodo <= 0)
+        {
+            diag_aviso(d, "linha %d: servidor \"%s\" ignorado: periodo %d (PS, DS e SS "
+                          "precisam de periodo > 0 para recarregar a capacidade)",
+                       num, t.id, t.periodo);
+            continue;
+        }
 
         if (!campo_cor(campos[1], &t))
         {
