@@ -1630,7 +1630,25 @@ static void teste_servidores(void)
         assert(strstr(d.avisos[0], "servidor \"DS03\" ignorado: periodo 0"));
         assert(strstr(d.avisos[1], "servidor \"PS01\" ignorado: periodo -4"));
         estado_liberar(&e);
+
+        /* Arquivo so com servidor: nada a simular (erro_10). */
+        memset(&d, 0, sizeof d);
+        assert(config_carregar_texto("RM;0;1\nPS01;;0;2;10", &e, &d) == 0);
+        assert(d.n_erros == 1 && strstr(d.erros[0], "so ha servidor"));
     }
+
+    /* O unico servidor RECUSADO no teste nao prende a aperiodica na fila
+     * (erro_09): ela concorre direto e executa nos ticks livres 4 e 9. */
+    iniciar_de_texto(&s, "RM;0;1\nt1;;0;2;5\nt2;;0;2;7\nPS01;;0;2;8\na1;;3;2;0");
+    assert(s.atual.tarefas[2].estado == EST_RECUSADA);
+    avancar_ate(&s, 5);
+    assert(s.atual.tarefas[3].exec_restante == 1);
+    avancar_ate(&s, 10);
+    assert(s.atual.tarefas[3].estado == EST_CONCLUIDA);
+    while (sim_avancar(&s))
+        ;
+    assert(s.terminada && s.atual.tick < MAX_TICKS);
+    sim_liberar(&s);
 
     printf("autoteste: servidores ... ok\n");
 }

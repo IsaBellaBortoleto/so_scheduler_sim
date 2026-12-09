@@ -3,7 +3,8 @@
 # U = 0,936 > 0,780 -> PS01 RECUSADO.
 # ESPERADO: 1 aviso (PS01 impedido de ser escalonado). Sem servidor em
 # vigor, a1 concorre direto com as periodicas (professor, 26/11), como no
-# 14: executa nos ticks livres 4 e 9 e a simulacao termina.
+# 14: executa nos ticks livres 4 e 9; fim no tick 65. Antes de 09/12 ela
+# ficava na fila para sempre (existe_servidor contava o recusado).
 RM;0;1
 t1;E63946;0;2;5
 t2;2A9D8F;0;2;7

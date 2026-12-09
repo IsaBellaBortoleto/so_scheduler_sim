@@ -1,5 +1,6 @@
 # TESTE: arquivo so com um servidor, sem nenhuma tarefa para ele atender.
-# ESPERADO: recusado como o erro_05 ("nenhuma tarefa para simular"): um
-# servidor sozinho nao e trabalho, so capacidade reservada.
+# ESPERADO: recusado como o erro_05, com 1 erro "nenhuma tarefa para
+# simular: so ha servidor(es), que so reservam capacidade". Antes de
+# 09/12 carregava e terminava no tick 0 sem mensagem.
 RM;0;1
 PS01;888888;0;2;10

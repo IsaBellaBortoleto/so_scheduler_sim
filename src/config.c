@@ -841,7 +841,9 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
          * (professor 26/11): o usuário é avisado, porque o enunciado fala
          * em servidor. Por isso um arquivo só de aperiódicas também é
          * simulável, e recusá-lo seria recusar arquivo válido (req. 3.3.7);
-         * erro só sem tarefa nenhuma. */
+         * erro só sem tarefa nenhuma. Servidor não é tarefa: só reserva
+         * capacidade para elas. Só com servidores não há o que simular
+         * (tests/projeto_b/erro_10). */
         int aperiodicas = 0, servidores = 0;
 
         for (int i = 0; i < e->ntarefas; i++)
@@ -850,9 +852,10 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
             servidores += tipo == TIPO_SERVIDOR;
             aperiodicas += tipo == TIPO_APERIODICA || tipo == TIPO_ESPORADICA;
         }
-        if (e->ntarefas == 0)
+        if (e->ntarefas == servidores)
         {
-            diag_erro(d, "nenhuma tarefa para simular");
+            diag_erro(d, "nenhuma tarefa para simular%s",
+                      servidores ? ": so ha servidor(es), que so reservam capacidade" : "");
             valido = 0;
         }
         else if (aperiodicas > 0 && servidores == 0)

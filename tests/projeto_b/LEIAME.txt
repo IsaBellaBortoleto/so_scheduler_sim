@@ -73,8 +73,8 @@ erro_01_lista_eventos.txt   observado (07/12): carrega com 4 avisos; "x" e
                             tick 37 (antes: recusado com 2 erros)
 
 CASOS DE BORDA (erro_02 a erro_10): todos com o ESPERADO no cabecalho.
-So o erro_05 e o erro_10 recusam o arquivo; os outros avisam e simulam
-(req. 3.3.7).
+So o erro_05 e o erro_10 recusam o arquivo (nao ha tarefa para
+simular); os outros avisam e simulam (req. 3.3.7).
 
 erro_02_periodo_e_prazo.txt observado (09/12): 4 avisos (periodo em
                             branco, "abc", -2147483648; nenhum servidor);
@@ -117,15 +117,18 @@ erro_08_algoritmo_inexistente_com_servidor.txt
                             da periodica 1; fim no tick 91
 
 erro_09_servidor_recusado.txt
-                            A CORRIGIR. Observado (09/12): 1 aviso (PS01
-                            recusado), mas a1 fica na fila de aperiodicas
-                            para sempre e a simulacao para no limite de
-                            5000 ticks. Causa: existe_servidor (kernel.c)
-                            conta o servidor RECUSADO
+                            observado (09/12, depois da correcao): 1 aviso
+                            (PS01 recusado); sem servidor em vigor, a1
+                            concorre direto e executa nos ticks 4 e 9; fim
+                            no tick 65. Antes, existe_servidor (kernel.c)
+                            contava o RECUSADO e a1 esperava na fila ate o
+                            limite de 5000 ticks
 
-erro_10_so_servidor.txt     A CORRIGIR. Observado (09/12): carrega sem
-                            aviso e termina no tick 0 sem mensagem de fim
-                            (todas_concluidas ignora o servidor)
+erro_10_so_servidor.txt     observado (09/12, depois da correcao): RECUSADO,
+                            erro "nenhuma tarefa para simular: so ha
+                            servidor(es), que so reservam capacidade".
+                            Antes carregava e terminava no tick 0 sem
+                            mensagem
 
 SERVIDORES (kanban 7): "esperado" vem do livro ou do professor e esta no
 cabecalho de cada arquivo, tick a tick. Os mesmos casos estao no

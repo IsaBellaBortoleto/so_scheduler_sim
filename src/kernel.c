@@ -45,11 +45,14 @@
 /* Há algum servidor no arquivo? Decide se aperiódica e esporádica esperam
  * na fila de aperiódicas (com servidor) ou concorrem direto (sem). O
  * servidor é reconhecido no config.c pelo id (BS, PS, DS ou SS + número,
- * servidor_pelo_id). */
+ * servidor_pelo_id).
+ * O servidor RECUSADO no teste de escalonabilidade não conta: ele nunca
+ * pega da fila, e as aperiódicas esperariam para sempre (tests/projeto_b/
+ * erro_09). Sem outro servidor, elas concorrem direto, como no arquivo 14. */
 static int existe_servidor(const Estado *e)
 {
     for (int i = 0; i < e->ntarefas; i++)
-        if (e->tarefas[i].tipo == TIPO_SERVIDOR)
+        if (e->tarefas[i].tipo == TIPO_SERVIDOR && e->tarefas[i].estado != EST_RECUSADA)
             return 1;
     return 0;
 }
