@@ -47,3 +47,6 @@ desktop.ini
 
 # Arquivo de controle de uma ferramenta de skills do editor (nao e do projeto)
 skills-lock.json
+
+# Configuracao local do Claude Code (previa, permissoes): de cada maquina
+.claude/

@@ -1,0 +1,25 @@
+# TESTE [10.1]: Sporadic Server, figura 2.17 do livro (tempos x2).
+# Livro: A (C 1, P 5), B (C 6, P 14), SS (Cs 2,5, Ps 10, prioridade
+# media); C chega em 4,5 (C 1) e D em 8 (C 1). x2: A 2/10, SS01 5/20,
+# C em 9 (2), D em 16 (2).
+# MUDANCA NA B: P 40 (no livro x2 seria 28; o C 12 fica). O livro tem
+# U = 0,2 + 0,429 + 0,25 = 0,879 > 0,780 (RM, 3 tarefas) e o simulador
+# recusaria o SS01. Com B = 12/40, U = 0,2 + 0,3 + 0,25 = 0,75. Ate o
+# tick 20 o Gantt e o da figura x2.
+# Reposicao: so o consumido, em inicio do intervalo ativo + Ps (livro:
+# 14,5 e 18; x2: 29 e 36).
+# ESPERADO, RM, 1 CPU (prioridades: A > SS01 > B):
+#   ticks 0-1  : A          ticks 2-8  : B
+#   tick 9     : C chega e toma a CPU de B; abre o intervalo ativo
+#   ticks 10-11: A toma a CPU de C (o intervalo ativo continua)
+#   tick 12    : C termina; gastou 2 (5 -> 3); reposicao de 2 em 29
+#   ticks 13-15: B
+#   ticks 16-17: D toma a CPU de B; gasta 2 (3 -> 1); reposicao em 36
+#   ticks 18-19: B (termina)        ticks 20-21: A
+#   tick 29    : capacidade 1 -> 3; tick 36: 3 -> 5. Nenhum prazo perdido.
+RM;0;1
+A;4C9BE8;0;2;10
+B;F4A261;0;12;40
+SS01;888888;0;5;20
+C;2A9D8F;9;2;0
+D;E63946;16;2;0

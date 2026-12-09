@@ -1,0 +1,23 @@
+# TESTE [10.1]: Polling Server, figura 2.15 do livro (tempos x2).
+# Livro: A (C 4, P 10), B (C 8, P 20), PS (Cs 1, Ps 5); C chega em 5
+# (C 1) e D em 12 (C 0,5). x2: A 8/20, PS01 2/10, C em 10 (2), D em 24 (1).
+# MUDANCA NA B: C 6 e P 40 (no livro x2 seria C 16). O exemplo do livro
+# nao passa no teste por utilizacao: U = 0,4 + 0,4 + 0,2 = 1,0 > 0,780
+# (RM, 3 tarefas). O teste e so SUFICIENTE (o livro mostra pelo Gantt que
+# o conjunto e escalonavel), e o simulador recusaria o PS01. Com B = 6/40,
+# U = 0,4 + 0,15 + 0,2 = 0,75 <= 0,780. C e D chegam e executam nos
+# mesmos ticks da figura x2.
+# ESPERADO, RM, 1 CPU (PS01 tem o menor periodo: e o mais prioritario):
+#   tick 0     : PS01 sem aperiodica perde a capacidade (fica 0)
+#   ticks 0-7  : A          ticks 8-9  : B
+#   ticks 10-11: C (o PS01 recarrega em 10 e C chega junto)
+#   ticks 12-15: B (termina)        ticks 16-19: CPU livre
+#   tick 20    : PS01 recarrega e, sem aperiodica, perde de novo
+#   ticks 20-27: A; D chega em 24 e espera o proximo periodo do PS01
+#   tick 30    : D (PS01 recarregou). Nenhum prazo perdido.
+RM;0;1
+A;4C9BE8;0;8;20
+B;F4A261;0;6;40
+PS01;888888;0;2;10
+C;2A9D8F;10;2;0
+D;E63946;24;1;0

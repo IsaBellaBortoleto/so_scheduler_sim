@@ -1,0 +1,23 @@
+# TESTE [10.1]: Deferrable Server, figura 2.16 do livro (tempos x2).
+# O mesmo exemplo do PS (arquivo 10) com DS01 (Cs 2, Ps 10): o DS
+# CONSERVA a capacidade sem aperiodica, e por isso D e atendida na hora.
+# MUDANCA NA B: C 2 e P 40 (no livro x2 seria C 16). Com DS no RM vale a
+# equacao [19]: U das periodicas <= ln((Uds + 2) / (2 Uds + 1)) = 0,452
+# com Uds = 0,2. O livro tem U = 0,8 e o simulador recusaria o DS01. Com
+# B = 2/40, U = 0,4 + 0,05 = 0,45 <= 0,452.
+# ESPERADO, RM, 1 CPU:
+#   tick 0     : DS01 sem aperiodica CONSERVA a capacidade (2)
+#   ticks 0-7  : A          ticks 8-9  : B (termina)
+#   ticks 10-11: C (capacidade 2 -> 0)   ticks 12-19: CPU livre
+#   tick 20    : DS01 recarrega (2)      ticks 20-23: A
+#   tick 24    : D chega e toma a CPU de A na hora (DS01 tem periodo 10,
+#                A tem 20); capacidade 2 -> 1
+#   ticks 25-28: A (termina)
+#   tick 30    : DS01 volta a 2 (o que sobrou nao acumula).
+#   Nenhum prazo perdido.
+RM;0;1
+A;4C9BE8;0;8;20
+B;F4A261;0;2;40
+DS01;888888;0;2;10
+C;2A9D8F;10;2;0
+D;E63946;24;1;0

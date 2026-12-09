@@ -1,11 +1,12 @@
 ARQUIVOS DE TESTE DO PROJETO B
 ==============================
 
-Secao 6 do kanban: tarefas aperiodicas (periodo 0) e esporadicas (periodo
-negativo). Ainda NAO ha servidor (secao 7). Sem servidor no arquivo elas
-concorrem DIRETO com as periodicas (professor, 26/11): a esporadica como
-periodica de periodo |P|, a aperiodica por ultimo. Com servidor, esperam
-na fila de aperiodicas ate ele pegar (req. B 1.1).
+Secoes 6 a 8 do kanban: tarefas aperiodicas (periodo 0) e esporadicas
+(periodo negativo), servidores (BS, PS, DS, SS) e o teste de
+escalonabilidade. Sem servidor no arquivo elas concorrem DIRETO com as
+periodicas (professor, 26/11): a esporadica como periodica de periodo
+|P|, a aperiodica por ultimo. Com servidor, esperam na fila de
+aperiodicas ate um servidor pegar (req. B 1.1).
 
 Para usar: abrir o simulador, "Escolher ficheiro", "carregar".
 "Observado" = resultado de "executar tudo" em 23/11/2026.
@@ -71,28 +72,51 @@ erro_01_lista_eventos.txt   observado (07/12): carrega com 4 avisos; "x" e
                             a e2 fica sem instante e e ignorada. Fim no
                             tick 37 (antes: recusado com 2 erros)
 
-SERVIDORES (kanban 7, da Ana): "esperado" vem do livro ou do professor e
-vale de criterio de pronto do grupo 7. Ate o 7.1 o id do servidor nao e
-reconhecido e a linha vira tarefa comum, por isso o "observado" de hoje
-(06/12) e outro. Anotar o observado de novo quando o grupo 7 entrar.
+SERVIDORES (kanban 7): "esperado" vem do livro ou do professor e esta no
+cabecalho de cada arquivo, tick a tick. Os mesmos casos estao no
+autoteste (teste_servidores), que falha se o comportamento mudar.
 
 09_bs_fig2_14.txt           esperado (livro x2): A 0-7, B 8-19, A 20-27,
                             B 28-31, C 32-33, D 34-35, CPU livre 36-39
-                            observado (06/12, sem 7.1): tick 376, 1 aviso
+                            observado (08/12): igual ao esperado; fim no
+                            tick 376; nenhum aviso; nenhum prazo perdido
+
+10_ps_fig2_15.txt           esperado (livro x2, B reduzida para passar no
+11_ds_fig2_16.txt           teste: ver o cabecalho): PS perde a capacidade
+12_ss_fig2_17.txt           sem aperiodica e D espera ate 30; DS conserva e
+                            D roda ja em 24; SS repoe so o consumido, em 29
+                            e 36. Os exemplos exatos do livro reprovam no
+                            teste por U (PS: 1,0 > 0,780; DS: 0,8 > 0,452
+                            pela eq. [19]; SS: 0,879 > 0,780), que e so
+                            suficiente
+                            observado (08/12): igual ao esperado; fim nos
+                            ticks 366, 362 e 372; nenhum aviso; nenhum
+                            prazo perdido
 
 13_ss_capacidade_global.txt esperado (professor 26/11 e 03/12, x2): SS01
                             atende A1 e A2 juntas em 2 CPUs nos ticks
                             10-14; capacidade zera; as duas esperam a
                             reposicao no tick 30 e terminam nele
-                            observado (06/12, sem 7.1): tick 190, 1 aviso
+                            observado (08/12): igual ao esperado; fim no
+                            tick 31; nenhum prazo perdido
 
 15_id_servidor_invalido.txt esperado: carrega com 3 avisos (BSx e PS viram
                             tarefa comum; DS03 com periodo 0 e ignorado);
                             ss04 atende a1. Substitui o erro_02 planejado:
                             id fora do padrao nao recusa o arquivo (req.
-                            3.3.7), como nas listas de eventos. Confirmar
-                            com a Ana no 7.1
-                            observado (06/12, sem 7.1): tick 93, 1 aviso
+                            3.3.7), como nas listas de eventos
+                            observado (08/12): 2 avisos (BSx e PS); o DS03
+                            com periodo 0 NAO e ignorado: carrega, atende
+                            a1 no tick 2 e nunca recarrega. Falta o TODO
+                            [7.1] do config.c (periodo > 0 no PS/DS/SS).
+                            Fim no tick 92
+
+teste_oficial_professor.txt observado (08/12): fim no tick 136; nenhum
+                            aviso; 7 prazos perdidos, todos de aperiodica
+                            ou esporadica (a2, 15 e esp02), que dependem
+                            da capacidade dos servidores; nenhuma
+                            periodica perde. A esp02 (ingresso 7, lista
+                            7,10,...) so chega no tick 14: conferir
 
 Regra das listas (o enunciado so define "instante01,instante02,..."):
 um arquivo nesse formato nunca e recusado (req. 3.3.7). Fora de ordem e
@@ -101,19 +125,11 @@ minimo violado ignoram so a tarefa. Erro so quando o pedaco nao e instante.
 Nao ha limite de ocorrencias (req. 3.3.5).
 
 
-A FAZER (kanban 10) -- esqueleto, arquivos ainda nao criados
-------------------------------------------------------------
+A FAZER (kanban 10) -- arquivo ainda nao criado
+-----------------------------------------------
 Nao ha .txt vazio de proposito: um arquivo so com cabecalho e recusado.
-Tempos das figuras multiplicados por 2 (o livro usa meia unidade).
 
-10_ps_fig2_15.txt           [10.1] Polling Server, figura 2.15
-11_ds_fig2_16.txt           [10.1] Deferrable Server, figura 2.16
-12_ss_fig2_17.txt           [10.1] Sporadic Server, figura 2.17
-                            Os tres esperam a decisao do teste de
-                            escalonabilidade: so por U, o teste recusa
-                            uma tarefa nos exemplos do livro (PS: U = 1,0
-                            > 0,780; DS: eq. [19]; SS: 0,879 > 0,780)
 16_varios_servidores.txt    [10.1] dois servidores, N CPUs; dois nunca
-                            atendem a mesma tarefa (req. B 2.2). Espera a
-                            politica da Ana (quantas aperiodicas um
-                            servidor pega de uma vez)
+                            atendem a mesma tarefa (req. B 2.2). A regra
+                            ja existe: cada servidor pega ate
+                            min(ncpus, capacidade), uma por rodada
