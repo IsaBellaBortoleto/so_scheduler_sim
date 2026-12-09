@@ -919,11 +919,11 @@ int sim_fila_aperiodicas(const Estado *e, int *fila)
  * período novo só muda o intervalo dali em diante. */
 static void ativar(Simulacao *s)
 {
-    Estado *executando = &s->atual;
-    for (int i = 0; i < executando->ntarefas; i++)
+    Estado *e = &s->atual;
+    for (int i = 0; i < e->ntarefas; i++)
     {
-        TCB *tarefa = &executando->tarefas[i];
-        int chegou = executando->tick == tarefa->proxima_ativacao;
+        TCB *tarefa = &e->tarefas[i];
+        int chegou = e->tick == tarefa->proxima_ativacao;
         if (!chegou)
             continue;
         agendar_proxima(tarefa); /* agenda a seguinte */
@@ -940,11 +940,11 @@ static void ativar(Simulacao *s)
         if (tarefa->tipo == TIPO_SERVIDOR)
         {
             if (tarefa->tipo_servidor == SERV_PS || tarefa->tipo_servidor == SERV_DS ||
-                (tarefa->tipo_servidor == SERV_SS && executando->tick == tarefa->ingresso))
+                (tarefa->tipo_servidor == SERV_SS && e->tick == tarefa->ingresso))
             {
                 tarefa->capacidade = tarefa->duracao;
-                tarefa->ativacao = executando->tick;
-                tarefa->deadline_abs = executando->tick +
+                tarefa->ativacao = e->tick;
+                tarefa->deadline_abs = e->tick +
                                        (tarefa->prazo > 0 ? tarefa->prazo : tarefa->periodo);
                 s->precisa_escalonar = 1; /* EVENTO: capacidade nova */
             }
@@ -953,7 +953,7 @@ static void ativar(Simulacao *s)
 
         if (tarefa->estado == EST_INATIVA)
         {
-            ativar_tarefa(tarefa, executando->tick); /* livre: começa já */
+            ativar_tarefa(tarefa, e->tick); /* livre: começa já */
             s->precisa_escalonar = 1; /* EVENTO: uma PRONTA nova na fila (na
                                        * seção 7, um servidor reage a ela) */
         }
@@ -1059,8 +1059,7 @@ static void escalonar(Simulacao *s)
             TCB *t = &e->tarefas[idx];
             if (t->servidor >= 0 && !servidor_pode_executar(e, t->servidor))
             {
-                soltar_cpu(e, t);
-                t->estado = EST_PRONTA;
+                devolver_a_fila(e, t);
             }
         }
     }
@@ -1153,10 +1152,10 @@ static void executar(Simulacao *s)
      * quantum e devolve a CPU, ou (c) segue executando. (a) e (b) são
      * EVENTOS (precisa_escalonar). Roda depois do tick++ sem problema: não
      * lê o tick, só contabiliza o intervalo [tick-1, tick) que acabou. */
-    Estado *executando = &s->atual;
-    for (int i = 0; i < executando->ntarefas; i++)
+    Estado *e = &s->atual;
+    for (int i = 0; i < e->ntarefas; i++)
     {
-        TCB *tarefa = &executando->tarefas[i];
+        TCB *tarefa = &e->tarefas[i];
         if (tarefa->estado == EST_EXECUTANDO)
         {
             /* [7.7] Aperiódica presa a um servidor: o tick sai também da
@@ -1165,7 +1164,7 @@ static void executar(Simulacao *s)
             if (tarefa->servidor >= 0)
                 servidor_consumir(s, tarefa->servidor);
             tarefa->exec_restante--;
-            if (executando->quantum > 0 && tarefa->quantum_restante > 0)
+            if (e->quantum > 0 && tarefa->quantum_restante > 0)
             {
                 tarefa->quantum_restante--;
             }
@@ -1174,7 +1173,7 @@ static void executar(Simulacao *s)
              * espera a próxima chegada do período. */
             if (tarefa->exec_restante <= 0)
             {
-                soltar_cpu(executando, tarefa);
+                soltar_cpu(e, tarefa);
                 tarefa->servidor = -1;
                 tarefa->quantum_restante = 0;
                 tarefa->ativacoes++;
@@ -1201,10 +1200,9 @@ static void executar(Simulacao *s)
             /* (b) Quantum esgotado com trabalho por fazer: devolve a CPU e
              * volta para a fila. quantum 0 no arquivo = sem limite, por
              * isso o "quantum > 0". */
-            else if (executando->quantum > 0 && tarefa->quantum_restante <= 0)
+            else if (e->quantum > 0 && tarefa->quantum_restante <= 0)
             {
-                soltar_cpu(executando, tarefa);
-                tarefa->estado = EST_PRONTA;
+                devolver_a_fila(e, tarefa);
                 s->precisa_escalonar = 1; /* EVENTO: fim de quantum */
             }
         }
@@ -1220,14 +1218,14 @@ static void verificar_prazos(Simulacao *s)
 {
     /* A tarefa continua executando normalmente depois de perder o prazo;
      * só fica marcada pro gantt mostrar o erro (requisito 3.3). */
-    Estado *executando = &s->atual;
-    for (int i = 0; i < executando->ntarefas; i++)
+    Estado *e = &s->atual;
+    for (int i = 0; i < e->ntarefas; i++)
     {
-        TCB *tarefa = &executando->tarefas[i];
+        TCB *tarefa = &e->tarefas[i];
         if ((tarefa->estado == EST_PRONTA || tarefa->estado == EST_EXECUTANDO ||
              tarefa->estado == EST_SUSPENSA) &&
             tem_prazo(tarefa) && /* [6.5] */
-            executando->tick >= tarefa->deadline_abs)
+            e->tick >= tarefa->deadline_abs)
             tarefa->perdeu_prazo = 1;
     }
 }
