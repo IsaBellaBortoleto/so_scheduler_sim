@@ -842,19 +842,15 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
          * em servidor. Por isso um arquivo só de aperiódicas também é
          * simulável, e recusá-lo seria recusar arquivo válido (req. 3.3.7);
          * erro só sem tarefa nenhuma. */
-        int periodicas = 0, aperiodicas = 0, servidores = 0;
+        int aperiodicas = 0, servidores = 0;
 
         for (int i = 0; i < e->ntarefas; i++)
         {
             TipoTarefa tipo = e->tarefas[i].tipo;
-            if (tipo == TIPO_SERVIDOR)
-                servidores++, periodicas++; /* servidor É periódica (req. B 2) */
-            else if (tipo == TIPO_PERIODICA)
-                periodicas++;
-            else
-                aperiodicas++;
+            servidores += tipo == TIPO_SERVIDOR;
+            aperiodicas += tipo == TIPO_APERIODICA || tipo == TIPO_ESPORADICA;
         }
-        if (periodicas + aperiodicas == 0)
+        if (e->ntarefas == 0)
         {
             diag_erro(d, "nenhuma tarefa para simular");
             valido = 0;
