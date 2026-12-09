@@ -583,6 +583,17 @@ int sim_escalonabilidade(const Estado *e, double *u, double *limite)
  * (fora da ordenação do algoritmo). Sem capacidade, nada limita quantas
  * aperiódicas do BS ocupam as CPUs que sobram; o professor (05/12) só disse
  * "BS é de um jeito, SS é de outro": decidir e justificar. */
+/* Quantas aperiódicas estão PRESAS ao servidor 'srv' (t->servidor, marcado
+ * em servidores_pegar_da_fila) com uma execução em andamento. */
+static int presas_ao_servidor(const Estado *e, int srv)
+{
+    int n = 0;
+    for (int i = 0; i < e->ntarefas; i++)
+        n += e->tarefas[i].servidor == srv &&
+             (e->tarefas[i].estado == EST_PRONTA || e->tarefas[i].estado == EST_EXECUTANDO);
+    return n;
+}
+
 static int bs_pode_executar(const Estado *e)
 {
     for (int i = 0; i < e->ntarefas; i++)
@@ -593,17 +604,11 @@ static int bs_pode_executar(const Estado *e)
             (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
             return 0;
 
+        /* Servidor com capacidade e aperiódica para atender também é mais
+         * prioritário que o BS. */
         if (t->tipo == TIPO_SERVIDOR && t->tipo_servidor != SERV_BS &&
-            t->capacidade > 0)
-        {
-            for (int j = 0; j < e->ntarefas; j++)
-            {
-                const TCB *at = &e->tarefas[j];
-                if (at->servidor == i &&
-                    (at->estado == EST_PRONTA || at->estado == EST_EXECUTANDO))
-                    return 0;
-            }
-        }
+            t->capacidade > 0 && presas_ao_servidor(e, i))
+            return 0;
     }
     return 1;
 }
@@ -684,110 +689,78 @@ static void servidores_recarregar(Simulacao *s)
             srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
             continue;
 
-        if (srv->tipo_servidor == SERV_SS && srv->n_recargas > 0)
-        {
-            int j = 0;
-            while (j < srv->n_recargas)
-            {
-                if (e->tick >= srv->recarga_tick[j])
-                {
-                    srv->capacidade += srv->recarga_qtd[j];
-                    if (srv->capacidade > srv->duracao)
-                        srv->capacidade = srv->duracao;
+        if (srv->tipo_servidor != SERV_SS)
+            continue;
 
-                    memmove(&srv->recarga_tick[j], &srv->recarga_tick[j + 1],
-                            (size_t)(srv->n_recargas - j - 1) * sizeof(int));
-                    memmove(&srv->recarga_qtd[j], &srv->recarga_qtd[j + 1],
-                            (size_t)(srv->n_recargas - j - 1) * sizeof(int));
-                    srv->n_recargas--;
-                    s->precisa_escalonar = 1;
-                }
-                else
-                {
-                    j++;
-                }
+        /* A ordem da lista não importa (toda recarga vencida é aplicada):
+         * a aplicada sai trocando de lugar com a última. */
+        int j = 0;
+        while (j < srv->n_recargas)
+        {
+            if (e->tick >= srv->recarga_tick[j])
+            {
+                srv->capacidade += srv->recarga_qtd[j];
+                if (srv->capacidade > srv->duracao)
+                    srv->capacidade = srv->duracao;
+
+                srv->n_recargas--;
+                srv->recarga_tick[j] = srv->recarga_tick[srv->n_recargas];
+                srv->recarga_qtd[j] = srv->recarga_qtd[srv->n_recargas];
+                s->precisa_escalonar = 1;
             }
+            else
+                j++;
         }
     }
 }
 
-static void ps_descartar_capacidade_ociosa(Estado *e, int srv_idx)
-{
-    TCB *srv = &e->tarefas[srv_idx];
-
-    if (srv->tipo != TIPO_SERVIDOR || srv->tipo_servidor != SERV_PS ||
-        srv->capacidade <= 0)
-        return;
-
-    for (int i = 0; i < e->ntarefas; i++)
-    {
-        const TCB *t = &e->tarefas[i];
-        if (t->servidor == srv_idx &&
-            (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
-            return;
-    }
-
-    srv->capacidade = 0;
-}
-
-/* [7.6] Agenda a recarga apenas da quantidade consumida no intervalo ativo
- * para o instante (inicio_ativo + periodo) e encerra o intervalo atual. */
+/* [7.6] Fecha o intervalo ativo do SS e agenda a reposição do que ele
+ * consumiu para início ativo + Ps. Duas reposições no mesmo tick viram
+ * uma só (soma). Intervalo que não gastou nada não agenda nada. */
 static void ss_agendar_recarga(TCB *srv)
 {
-    int max_recargas = (int)(sizeof(srv->recarga_tick) / sizeof(srv->recarga_tick[0]));
-    int tick_recarga;
-
-    if (srv->inicio_ativo < 0 || srv->consumido <= 0)
+    if (srv->inicio_ativo >= 0 && srv->consumido > 0)
     {
-        srv->inicio_ativo = -1;
-        srv->consumido = 0;
-        return;
-    }
+        int quando = srv->inicio_ativo + srv->periodo;
+        int j = 0;
 
-    tick_recarga = srv->inicio_ativo + srv->periodo;
-
-    /* Se já houver recarga agendada para o mesmo tick, soma a quantidade */
-    for (int j = 0; j < srv->n_recargas; j++)
-    {
-        if (srv->recarga_tick[j] == tick_recarga)
-        {
+        while (j < srv->n_recargas && srv->recarga_tick[j] != quando)
+            j++;
+        if (j < srv->n_recargas)
             srv->recarga_qtd[j] += srv->consumido;
-            srv->inicio_ativo = -1;
-            srv->consumido = 0;
-            return;
+        else if (j < MAX_RECARGAS)
+        {
+            srv->recarga_tick[j] = quando;
+            srv->recarga_qtd[j] = srv->consumido;
+            srv->n_recargas++;
         }
     }
-
-    if (srv->n_recargas < max_recargas)
-    {
-        srv->recarga_tick[srv->n_recargas] = tick_recarga;
-        srv->recarga_qtd[srv->n_recargas] = srv->consumido;
-        srv->n_recargas++;
-    }
-
     srv->inicio_ativo = -1;
     srv->consumido = 0;
 }
 
-/* [7.6] Se o SS estava em um intervalo ativo e ficou sem nenhuma tarefa
- * vinculada (pronta ou executando), encerra o intervalo e agenda a recarga. */
-static void ss_fechar_intervalo_se_ocioso(Estado *e, int srv_idx)
+/* [7.4][7.6] Servidor sem nenhuma aperiódica presa a ele (as que tinha
+ * acabaram e a fila não trouxe outra):
+ *   PS  perde o que sobrou da capacidade; só volta na próxima recarga
+ *   SS  fecha o intervalo ativo e agenda a reposição do consumido
+ *   DS  conserva a capacidade (é a diferença para o PS) [7.5]
+ * Roda logo depois de servidores_pegar_da_fila, já com as chegadas do
+ * tick: uma aperiódica que chega no mesmo tick ainda pega a capacidade. */
+static void servidores_ociosos(Simulacao *s)
 {
-    TCB *srv = &e->tarefas[srv_idx];
-
-    if (srv->tipo != TIPO_SERVIDOR || srv->tipo_servidor != SERV_SS ||
-        srv->inicio_ativo < 0)
-        return;
+    Estado *e = &s->atual;
 
     for (int i = 0; i < e->ntarefas; i++)
     {
-        const TCB *t = &e->tarefas[i];
-        if (t->servidor == srv_idx &&
-            (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
-            return;
-    }
+        TCB *srv = &e->tarefas[i];
 
-    ss_agendar_recarga(srv);
+        if (srv->tipo != TIPO_SERVIDOR || presas_ao_servidor(e, i))
+            continue;
+        if (srv->tipo_servidor == SERV_PS)
+            srv->capacidade = 0;
+        else if (srv->tipo_servidor == SERV_SS && srv->inicio_ativo >= 0)
+            ss_agendar_recarga(srv);
+    }
 }
 
 /* [7.2][7.8] Cada servidor que pode atender RETIRA tarefas da fila global
@@ -813,117 +786,89 @@ static void servidores_pegar_da_fila(Simulacao *s)
         return;
 
     n_fila = sim_fila_aperiodicas(e, fila);
+    if (n_fila == 0)
+        return;
 
-    if (n_fila > 0)
-    {
-        /* 1) Servidores periódicos (PS, DS, SS) disputam primeiro pelo algoritmo ativo */
-        for (int i = 0; i < e->ntarefas; i++)
-        {
-            const TCB *srv = &e->tarefas[i];
-            if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
-                srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
-                continue;
-            if (srv->tipo_servidor != SERV_BS)
-                servidores[n_srv++] = i;
-        }
-        if (n_srv > 1)
-            escalonador_ordenar(s->esc, e, servidores, n_srv);
-
-        /* 2) Background Servers (BS) ficam por último (menor prioridade) */
-        for (int i = 0; i < e->ntarefas; i++)
-        {
-            const TCB *srv = &e->tarefas[i];
-            if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor == SERV_BS &&
-                srv->estado != EST_RECUSADA && srv->estado != EST_CONCLUIDA &&
-                e->tick >= srv->ingresso)
-            {
-                servidores[n_srv + n_bs++] = i;
-            }
-        }
-        n_srv += n_bs;
-
-        /* Conta quantas tarefas ativas já estão presas a cada servidor */
-        for (int k = 0; k < n_srv; k++)
-        {
-            int srv_idx = servidores[k];
-            int cnt = 0;
-
-            for (int j = 0; j < e->ntarefas; j++)
-            {
-                const TCB *t = &e->tarefas[j];
-                if (t->servidor == srv_idx &&
-                    (t->estado == EST_PRONTA || t->estado == EST_EXECUTANDO))
-                {
-                    cnt++;
-                }
-            }
-            vinculadas[k] = cnt;
-        }
-
-        /* Distribui 1 tarefa por rodada entre os servidores elegíveis */
-        while (n_fila > 0)
-        {
-            int pegou_alguma = 0;
-
-            for (int k = 0; k < n_srv && n_fila > 0; k++)
-            {
-                int srv_idx = servidores[k];
-                const TCB *srv = &e->tarefas[srv_idx];
-                int limite = e->ncpus;
-                int escolhida;
-
-                if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
-                    continue;
-
-                if (srv->tipo_servidor != SERV_BS)
-                {
-                    if (srv->capacidade <= 0)
-                        continue;
-                    if (srv->capacidade < limite)
-                        limite = srv->capacidade;
-                }
-
-                if (vinculadas[k] >= limite)
-                    continue;
-
-                escolhida = servidor_escolher(e, srv_idx, fila, n_fila);
-                if (escolhida < 0)
-                    continue;
-
-                /* Vincula ao servidor e remove imediatamente da fila global */
-                e->tarefas[escolhida].servidor = srv_idx;
-                vinculadas[k]++;
-                pegou_alguma = 1;
-                s->precisa_escalonar = 1;
-
-                for (int pos = 0; pos < n_fila; pos++)
-                {
-                    if (fila[pos] == escolhida)
-                    {
-                        memmove(&fila[pos], &fila[pos + 1],
-                                (size_t)(n_fila - pos - 1) * sizeof(int));
-                        n_fila--;
-                        break;
-                    }
-                }
-            }
-
-            if (!pegou_alguma)
-                break;
-        }
-    }
-
-    /* [7.4] PS sem tarefas vinculadas descarta a capacidade restante.
-     * [7.6] SS em intervalo ativo sem tarefas vinculadas fecha o intervalo e agenda recarga. */
+    /* 1) Servidores periódicos (PS, DS, SS) disputam primeiro pelo algoritmo ativo */
     for (int i = 0; i < e->ntarefas; i++)
     {
-        if (e->tarefas[i].tipo != TIPO_SERVIDOR)
+        const TCB *srv = &e->tarefas[i];
+        if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
+            srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
             continue;
+        if (srv->tipo_servidor != SERV_BS)
+            servidores[n_srv++] = i;
+    }
+    if (n_srv > 1)
+        escalonador_ordenar(s->esc, e, servidores, n_srv);
 
-        if (e->tarefas[i].tipo_servidor == SERV_PS)
-            ps_descartar_capacidade_ociosa(e, i);
-        else if (e->tarefas[i].tipo_servidor == SERV_SS)
-            ss_fechar_intervalo_se_ocioso(e, i);
+    /* 2) Background Servers (BS) ficam por último (menor prioridade) */
+    for (int i = 0; i < e->ntarefas; i++)
+    {
+        const TCB *srv = &e->tarefas[i];
+        if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor == SERV_BS &&
+            srv->estado != EST_RECUSADA && srv->estado != EST_CONCLUIDA &&
+            e->tick >= srv->ingresso)
+        {
+            servidores[n_srv + n_bs++] = i;
+        }
+    }
+    n_srv += n_bs;
+
+    /* Conta quantas tarefas ativas já estão presas a cada servidor */
+    for (int k = 0; k < n_srv; k++)
+        vinculadas[k] = presas_ao_servidor(e, servidores[k]);
+
+    /* Distribui 1 tarefa por rodada entre os servidores elegíveis */
+    while (n_fila > 0)
+    {
+        int pegou_alguma = 0;
+
+        for (int k = 0; k < n_srv && n_fila > 0; k++)
+        {
+            int srv_idx = servidores[k];
+            const TCB *srv = &e->tarefas[srv_idx];
+            int limite = e->ncpus;
+            int escolhida;
+
+            if (srv->tipo_servidor == SERV_BS && !bs_pode_executar(e))
+                continue;
+
+            if (srv->tipo_servidor != SERV_BS)
+            {
+                if (srv->capacidade <= 0)
+                    continue;
+                if (srv->capacidade < limite)
+                    limite = srv->capacidade;
+            }
+
+            if (vinculadas[k] >= limite)
+                continue;
+
+            escolhida = servidor_escolher(e, srv_idx, fila, n_fila);
+            if (escolhida < 0)
+                continue;
+
+            /* Vincula ao servidor e remove imediatamente da fila global */
+            e->tarefas[escolhida].servidor = srv_idx;
+            vinculadas[k]++;
+            pegou_alguma = 1;
+            s->precisa_escalonar = 1;
+
+            for (int pos = 0; pos < n_fila; pos++)
+            {
+                if (fila[pos] == escolhida)
+                {
+                    memmove(&fila[pos], &fila[pos + 1],
+                            (size_t)(n_fila - pos - 1) * sizeof(int));
+                    n_fila--;
+                    break;
+                }
+            }
+        }
+
+        if (!pegou_alguma)
+            break;
     }
 }
 /* [7.7] Uma aperiódica presa ao servidor 'srv' executou um tick numa CPU:
@@ -937,7 +882,7 @@ static void servidores_pegar_da_fila(Simulacao *s)
  * cada tick soma em 'consumido', o quanto repor. Zerou: o intervalo fecha
  * e a reposição fica agendada para início ativo + Ps (ss_agendar_recarga).
  * O intervalo também fecha quando acabam as aperiódicas presas a ele
- * (ss_fechar_intervalo_se_ocioso), o que acontecer primeiro. */
+ * (servidores_ociosos), o que acontecer primeiro. */
 static void servidor_consumir(Simulacao *s, int srv_idx)
 {
     TCB *srv = &s->atual.tarefas[srv_idx];
@@ -1405,6 +1350,7 @@ static void tratar_tick(Simulacao *s)
     ativar(s);                   /* chegadas deste tick                         */
     servidores_recarregar(s);    /* [7.3-7.6] capacidade por tipo        */
     servidores_pegar_da_fila(s); /* [7.2] servidor livre pega da fila     */
+    servidores_ociosos(s);       /* [7.4][7.6] PS e SS sem aperiódica      */
 
     /* A estrela de sorteio no Gantt só vale no tick em que a tarefa GANHOU
      * a CPU: apaga sempre; escalonador_ordenar a acende de novo se rodar. */
