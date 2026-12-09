@@ -1606,7 +1606,6 @@
               $("#inspetor-motivo").classList.remove("ok");
             } else fecharInspetor();
           }
-          if (!estado) return;
 
           /* Cabeçalho. O rótulo vai junto ("algoritmo: RM") porque textContent
            * troca o texto INTEIRO do elemento. */
@@ -1660,10 +1659,9 @@
           for (const cpu of estado.cpus) {
             const tr = document.createElement("tr");
             celula(tr, cpu.id);
-            /* O C manda o ID da tarefa, ou -1 se a CPU não tem o que executar.
-             * Req. 1.2: CPU sem tarefa é DESLIGADA, e o usuário precisa ver isso
-             * e por quanto tempo (a coluna seguinte). */
-            /* cpu.tarefa é o id (texto) da tarefa, ou null = CPU sem tarefa. */
+            /* O C manda o id (texto) da tarefa, ou null se a CPU não tem o que
+             * executar. Req. 1.2: CPU sem tarefa é DESLIGADA, e o usuário precisa
+             * ver isso e por quanto tempo (a coluna seguinte). */
             celula(tr, cpu.tarefa === null ? "desligada" : cpu.tarefa);
             celula(tr, cpu.ticks_desligada);
             $("#tabela-cpus tbody").appendChild(tr);
