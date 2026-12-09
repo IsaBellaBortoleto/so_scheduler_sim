@@ -63,6 +63,10 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d);
  * byte ("EDF" == "edf", mas "É" != "é"). */
 int str_igual_ci(const char *a, const char *b);
 
+/* Posição da tarefa de id 'id' em e->tarefas (sem diferenciar maiúsculas),
+ * ou -1 se não existe. */
+int indice_por_id(const Estado *e, const char *id);
+
 /* Converte 'txt' em int. Retorna 1 se o texto INTEIRO e um numero ("12"),
  * 0 se nao e ("abc", "", "12x") ou nao cabe num int. Usada pelo leitor do
  * arquivo e pela edicao de tarefas (kernel.c). */

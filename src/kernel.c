@@ -42,23 +42,6 @@
 #include <string.h>
 #include <math.h>
 
-/* Acha a POSIÇÃO de uma tarefa no vetor a partir do ID que o usuário vê.
- * São coisas diferentes: o ID é o TEXTO do arquivo ("t06", "7"...), a
- * posição é 0, 1, 2... Dentro do núcleo tudo anda pela posição (CPU.tarefa,
- * candidatos do escalonador); o id só aparece na entrada (arquivo, edição)
- * e na saída (JSON, Gantt). Devolve -1 se o ID não existe.
- * str_igual_ci: "T06" acha "t06" (req. 3.3.2). Busca simples, uma por uma:
- * com ~190 tarefas e uma busca por clique, não vale nada mais elaborado. */
-static int sim_indice_por_id(const Estado *e, const char *id)
-{
-    for (int i = 0; i < e->ntarefas; i++)
-    {
-        if (str_igual_ci(e->tarefas[i].id, id))
-            return i;
-    }
-    return -1;
-}
-
 static int existe_servidor(const Estado *e);
 
 /* Devolve 1 se TODAS as tarefas estão EST_CONCLUIDA (com ntarefas==0 também:
@@ -1514,23 +1497,16 @@ static int intervalo_novo_ok(const TCB *t, int minimo, char *motivo, int tam)
 }
 
 /* Valida e aplica UMA edição (estado, capacidade, exec_restante, duracao,
- * periodo ou prazo). Toda recusa vem antes de mexer no TCB e escreve o
+ * periodo ou prazo) na tarefa da posição 'indice' (sim_editar_tarefa já
+ * achou pelo id). Toda recusa vem antes de mexer no TCB e escreve o
  * porquê em 'motivo' (req. 3.4). O que vale para toda edição aceita (teste
  * de escalonabilidade, foto do histórico) fica em sim_editar_tarefa. */
-static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo,
+static int aplicar_edicao(Simulacao *s, int indice, const char *id_tarefa, const char *campo,
                           const char *valor, char *motivo, int motivo_tam)
 {
-    int indice = sim_indice_por_id(&s->atual, id_tarefa);
-    TCB *tarefa;
+    TCB *tarefa = &s->atual.tarefas[indice];
     int ativa;
     int numero; /* o valor dos campos numéricos, já convertido */
-
-    if (indice == -1)
-    {
-        snprintf(motivo, motivo_tam, "O id '%s' nao esta no registro", id_tarefa);
-        return 0;
-    }
-    tarefa = &s->atual.tarefas[indice];
 
     /* RECUSADA não aceita edição nenhuma (req. B 3). */
     if (tarefa->estado == EST_RECUSADA)
@@ -1805,15 +1781,18 @@ static int aplicar_edicao(Simulacao *s, const char *id_tarefa, const char *campo
 int sim_editar_tarefa(Simulacao *s, const char *id_tarefa, const char *campo,
                       const char *valor, char *motivo, int motivo_tam)
 {
-    int i = sim_indice_por_id(&s->atual, id_tarefa);
+    int i = indice_por_id(&s->atual, id_tarefa);
     TCB antes;
 
-    if (i < 0) /* aplicar_edicao monta o motivo ("id nao esta no registro") */
-        return aplicar_edicao(s, id_tarefa, campo, valor, motivo, motivo_tam);
+    if (i < 0)
+    {
+        snprintf(motivo, motivo_tam, "O id '%s' nao esta no registro", id_tarefa);
+        return 0;
+    }
     /* Cópia por '=' basta para desfazer: a edição só muda campos simples
      * deste TCB e nunca realoca 'instantes' (o ponteiro é o mesmo). */
     antes = s->atual.tarefas[i];
-    if (!aplicar_edicao(s, id_tarefa, campo, valor, motivo, motivo_tam))
+    if (!aplicar_edicao(s, i, id_tarefa, campo, valor, motivo, motivo_tam))
         return 0; /* recusada: nada mudou, nada a atualizar */
 
     /* [8.6] Teste de escalonabilidade (req. B 3): aplica, testa e, se

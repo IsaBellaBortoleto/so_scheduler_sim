@@ -276,9 +276,15 @@ static int campo_cor(const char *txt, TCB *t)
  * split_campos), então nenhum evento é perdido. */
 #define MAX_CAMPOS 7
 
-/* Índice da tarefa já lida com o mesmo id (sem diferenciar maiúsculas,
- * req. 3.3.2), ou -1. */
-static int id_repetido(const Estado *e, const char *id)
+/* Acha a POSIÇÃO de uma tarefa no vetor a partir do ID que o usuário vê.
+ * São coisas diferentes: o ID é o TEXTO do arquivo ("t06", "7"...), a
+ * posição é 0, 1, 2... Dentro do núcleo tudo anda pela posição (CPU.tarefa,
+ * candidatos do escalonador); o id só aparece na entrada (arquivo, edição)
+ * e na saída (JSON, Gantt). Devolve -1 se o ID não existe.
+ * str_igual_ci: "T06" acha "t06" (req. 3.3.2). Busca simples, uma por uma:
+ * com ~190 tarefas, não vale nada mais elaborado. Usada aqui para achar id
+ * repetido e no kernel.c para a edição manual. */
+int indice_por_id(const Estado *e, const char *id)
 {
     for (int i = 0; i < e->ntarefas; i++)
         if (str_igual_ci(e->tarefas[i].id, id))
@@ -776,7 +782,7 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
          * id "<id>_<linha>", com aviso. str_igual_ci: "T06" e "t06" são O
          * MESMO id (req. 3.3.2). Se nem assim ficar único (caso
          * artificial), só esta linha é ignorada. */
-        int k = id_repetido(e, t.id);
+        int k = indice_por_id(e, t.id);
         if (k >= 0)
         {
             char novo[MAX_ID];
@@ -784,7 +790,7 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
 
             snprintf(novo, sizeof novo, "%.*s_%d",
                      (int)sizeof novo - 1 - sufixo, t.id, num);
-            if (id_repetido(e, novo) >= 0)
+            if (indice_por_id(e, novo) >= 0)
             {
                 diag_aviso(d, "linha %d: id \"%s\" repetido (ja usado por \"%s\"); "
                               "tarefa ignorada",
