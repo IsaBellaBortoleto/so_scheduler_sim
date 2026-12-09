@@ -1326,6 +1326,10 @@ int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
      * continuar escalonável; a reprovada fica de fora com aviso. */
     escalonabilidade_testar_carga(&s->atual, d);
     ativar(s);                /* ativações que já valem no tick 0 */
+    /* [7.2] Como em tratar_tick: a aperiódica que chega no tick 0 já entra
+     * no servidor, e o PS/SS sem nenhuma para atender fica ocioso. */
+    servidores_pegar_da_fila(s);
+    servidores_ociosos(s);
     escalonar(s);             /* primeira atribuição de CPUs: no tick 0 sempre escalona */
     s->precisa_escalonar = 0; /* os eventos do tick 0 já foram atendidos */
     s->terminada = todas_concluidas(&s->atual);
