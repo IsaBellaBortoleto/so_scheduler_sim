@@ -311,6 +311,16 @@ static int existe_servidor(const Estado *e)
     return 0;
 }
 
+/* O servidor 'srv' está em vigor neste tick: é servidor, não foi recusado
+ * no teste (req. B 3), não foi concluído pela edição manual e já passou
+ * do ingresso. Uma regra só para pegar da fila, recarregar e deixar as
+ * aperiódicas dele disputarem CPU. */
+static int servidor_em_vigor(const Estado *e, const TCB *srv)
+{
+    return srv->tipo == TIPO_SERVIDOR && srv->estado != EST_RECUSADA &&
+           srv->estado != EST_CONCLUIDA && e->tick >= srv->ingresso;
+}
+
 /* ------- Projeto B: teste de escalonabilidade ([8], req. B 3) --------------
  * O enunciado escreve "teste de escalabilidade"; é o do cap. 2.3.3/2.4.
  * Fica aqui, e não num arquivo próprio, porque a entrega no Moodle tem
@@ -620,14 +630,9 @@ static int bs_pode_executar(const Estado *e)
  * Usada em vai_para_fila_de_prontos e no passo 1a do escalonar(). */
 static int servidor_pode_executar(const Estado *e, int srv_idx)
 {
-    const TCB *srv;
+    const TCB *srv = &e->tarefas[srv_idx]; /* srv_idx vem do vínculo: válido */
 
-    if (srv_idx < 0 || srv_idx >= e->ntarefas)
-        return 0;
-
-    srv = &e->tarefas[srv_idx];
-    if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
-        srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
+    if (!servidor_em_vigor(e, srv))
         return 0;
 
     if (srv->tipo_servidor == SERV_BS)
@@ -677,18 +682,11 @@ static void servidores_recarregar(Simulacao *s)
 {
     Estado *e = &s->atual;
 
-    if (!existe_servidor(e))
-        return;
-
     for (int i = 0; i < e->ntarefas; i++)
     {
         TCB *srv = &e->tarefas[i];
 
-        if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
-            srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
-            continue;
-
-        if (srv->tipo_servidor != SERV_SS)
+        if (srv->tipo_servidor != SERV_SS || !servidor_em_vigor(e, srv))
             continue;
 
         /* A ordem da lista não importa (toda recarga vencida é aplicada):
@@ -777,7 +775,7 @@ static void servidores_pegar_da_fila(Simulacao *s)
     int fila[e->ntarefas];
     int servidores[e->ntarefas];
     int vinculadas[e->ntarefas];
-    int n_fila, n_srv = 0, n_bs = 0;
+    int n_fila, n_srv = 0;
 
     if (!existe_servidor(e))
         return;
@@ -788,29 +786,15 @@ static void servidores_pegar_da_fila(Simulacao *s)
 
     /* 1) Servidores periódicos (PS, DS, SS) disputam primeiro pelo algoritmo ativo */
     for (int i = 0; i < e->ntarefas; i++)
-    {
-        const TCB *srv = &e->tarefas[i];
-        if (srv->tipo != TIPO_SERVIDOR || srv->estado == EST_RECUSADA ||
-            srv->estado == EST_CONCLUIDA || e->tick < srv->ingresso)
-            continue;
-        if (srv->tipo_servidor != SERV_BS)
+        if (servidor_em_vigor(e, &e->tarefas[i]) && e->tarefas[i].tipo_servidor != SERV_BS)
             servidores[n_srv++] = i;
-    }
     if (n_srv > 1)
         escalonador_ordenar(s->esc, e, servidores, n_srv);
 
     /* 2) Background Servers (BS) ficam por último (menor prioridade) */
     for (int i = 0; i < e->ntarefas; i++)
-    {
-        const TCB *srv = &e->tarefas[i];
-        if (srv->tipo == TIPO_SERVIDOR && srv->tipo_servidor == SERV_BS &&
-            srv->estado != EST_RECUSADA && srv->estado != EST_CONCLUIDA &&
-            e->tick >= srv->ingresso)
-        {
-            servidores[n_srv + n_bs++] = i;
-        }
-    }
-    n_srv += n_bs;
+        if (servidor_em_vigor(e, &e->tarefas[i]) && e->tarefas[i].tipo_servidor == SERV_BS)
+            servidores[n_srv++] = i;
 
     /* Conta quantas tarefas ativas já estão presas a cada servidor */
     for (int k = 0; k < n_srv; k++)
