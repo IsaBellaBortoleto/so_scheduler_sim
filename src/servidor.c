@@ -310,20 +310,6 @@ static void responder_resultado(Simulacao *sim, soquete_t c, int ok, const char 
     diag_erro(&diag, "%s", motivo);
     responder_erros(c, &diag);
 }
-/* Arquivo de texto só tem caracteres visíveis e as quebras de linha
- * (\n, \r, \t). Byte zero ou outro caractere de controle (< 0x20) é sinal
- * de arquivo binário: imagem, executável... (checklist da defesa).
- * Bytes >= 0x80 passam: são o BOM e as letras acentuadas do UTF-8. */
-static int parece_texto(const char *dados, size_t tam)
-{
-    for (size_t k = 0; k < tam; k++)
-    {
-        unsigned char b = (unsigned char)dados[k];
-        if (b < 0x20 && b != '\n' && b != '\r' && b != '\t')
-            return 0;
-    }
-    return 1;
-}
 /* POST /api/carregar: o corpo do pedido é o CONTEÚDO do arquivo escolhido na
  * página (por isso funciona do pendrive: o C nunca abre caminho nenhum).
  * Deu certo -> responde o estado novo, com os avisos. Deu errado -> responde
@@ -335,7 +321,10 @@ static void rota_carregar(Simulacao *sim, soquete_t c, const Pedido *p)
 
     if (p->corpo == NULL)
         diag_erro(&diag, "nenhum arquivo foi enviado");
-    else if (!parece_texto(p->corpo, p->tam_corpo))
+    /* Caractere de controle (arquivo binário) o config.c já recusa, mas ele
+     * lê só até o 1º '\0'. Um '\0' no meio (imagem, executável) cortaria o
+     * arquivo ali; o tamanho em bytes diferente do strlen denuncia. */
+    else if (strlen(p->corpo) != p->tam_corpo)
         diag_erro(&diag, "o arquivo escolhido nao e um arquivo de texto; "
                          "escolha o .txt de configuracao");
     else
