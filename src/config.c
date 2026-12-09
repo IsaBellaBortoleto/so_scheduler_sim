@@ -763,7 +763,10 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
          * da lista, mais abaixo); as seguintes, agendar_proxima (kernel.c). */
         t.proxima_ativacao = t.ingresso;
 
-        t.duracao = campo_int_min(d, num, "duracao", campos[3], 0, 1);
+        /* BS não tem capacidade (cap. 2.8.1): a duração dele não é usada,
+         * então 0 é aceito sem aviso; das outras, o mínimo é 1. */
+        t.duracao = campo_int_min(d, num, "duracao", campos[3], 0,
+                                  t.tipo_servidor == SERV_BS ? 0 : 1);
 
         if (t.periodo > 0)
         {

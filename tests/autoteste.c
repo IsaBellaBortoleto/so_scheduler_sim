@@ -529,6 +529,14 @@ static void teste_config(void)
     assert(strcmp(e.tarefas[1].id, "BS_01") == 0 && strcmp(e.tarefas[2].id, "7") == 0);
     estado_liberar(&e);
 
+    /* BS nao tem capacidade: duracao 0 e aceita SEM aviso de duracao; numa
+     * tarefa comum continua o minimo 1, com aviso. */
+    memset(&d, 0, sizeof d);
+    assert(config_carregar_texto("RM;0;1\nt1;;0;1;4\nBS01;;0;0;0\nt2;;0;0;4", &e, &d) == 1);
+    assert(e.tarefas[1].tipo_servidor == SERV_BS && e.tarefas[1].duracao == 0);
+    assert(e.tarefas[2].duracao == 1 && d.n_avisos == 1 && strstr(d.avisos[0], "linha 4: duracao"));
+    estado_liberar(&e);
+
     /* "T06" e "t06" sao o MESMO id (3.3.2): a segunda vira "T06_3". */
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto("RM;0;1\nt06;;0;1;4\nT06;;0;1;4", &e, &d) == 1);
