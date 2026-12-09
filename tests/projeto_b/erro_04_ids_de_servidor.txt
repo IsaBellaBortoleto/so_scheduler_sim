@@ -1,0 +1,26 @@
+# TESTE: ids de servidor nos limites da regra BSxx/PSxx/DSxx/SSxx (req.
+# B 2: "xx" e um inteiro). Complementa o 15 (BSx, PS, DS03 periodo 0).
+#   BS   : prefixo sem numero -> tarefa COMUM, com aviso. Periodo 0: vira
+#          APERIODICA e e atendida pelo PS01
+#   SS-1 : '-' e aceito no id, mas "-1" nao e inteiro -> tarefa comum
+#   ps01 : repete PS01 (maiusculas nao contam, req. 3.3.2) -> renomeado
+#          "ps01_23" (a linha), com aviso; continua sendo um PS (dois PS no arquivo)
+#   SS02 : periodo em branco -> 0; o SS precisa de periodo > 0: ignorado
+#          (2 avisos: periodo nao informado e servidor ignorado)
+#   DS03 : periodo negativo -> ignorado
+# ESPERADO: carrega com 6 avisos; tarefas 1, BS, SS-1, PS01, ps01_23 e a1
+# (o sufixo do id renomeado e o numero da linha). BS executa no tick 0
+# pelo PS01. Os dois PS perdem a capacidade que sobra quando ficam sem
+# aperiodica (regra do PS), entao a1, que chega em 2, espera ate 10. No
+# tick 10 o ps01_23 a pega (o PS01, sem aperiodica, perde a recarga) e
+# ela fica presa a ele: com capacidade 1, executa nos ticks 12 e 22.
+# Nenhum prazo perdido.
+RM;0;1
+1;E63946;0;1;10
+BS;2A9D8F;0;1;0
+SS-1;F4A261;0;1;10
+PS01;888888;0;2;10
+ps01;777777;0;1;10
+SS02;666666;0;1
+DS03;555555;0;1;-4
+a1;E9C46A;2;2;0

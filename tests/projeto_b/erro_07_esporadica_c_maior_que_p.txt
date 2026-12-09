@@ -1,0 +1,9 @@
+# TESTE: esporadica SEM servidor com C maior que |P| (req. B 3 e 8.1).
+# Sem servidor ela entra no teste como C/|P| = 3/2 = 1,5 > 1: uma execucao
+# usa uma CPU por vez, entao nunca cumpriria o prazo |P| = 2.
+# ESPERADO: 2 avisos ("nenhum servidor" e "tarefa e1 impedida de ser
+# escalonada: C = 3 > periodo = 2 (uma execucao usa uma CPU por vez)");
+# e1 nunca executa; nenhum prazo perdido.
+RM;0;1
+1;E63946;0;1;10
+e1;2A9D8F;0;3;-2;;0,2

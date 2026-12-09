@@ -1,0 +1,11 @@
+# TESTE: algoritmo que nao existe num arquivo com servidor. Nao recusa
+# (req. 3.3.7): simula com RM, e o teste de escalonabilidade e os
+# servidores usam o RM.
+# ESPERADO: 1 aviso "algoritmo "XYZ" nao existe (disponiveis: RM, EDF);
+# usado RM. ..."; no RM, a1 presa ao PS01 (periodo 5) ganha da
+# periodica 1 (periodo 10): a1 nos ticks 0 e 1, a 1 no tick 2. Nenhum
+# prazo perdido.
+XYZ;0;1
+1;E63946;0;1;10
+PS01;888888;0;2;5
+a1;F4A261;0;2;0

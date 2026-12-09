@@ -72,6 +72,61 @@ erro_01_lista_eventos.txt   observado (07/12): carrega com 4 avisos; "x" e
                             a e2 fica sem instante e e ignorada. Fim no
                             tick 37 (antes: recusado com 2 erros)
 
+CASOS DE BORDA (erro_02 a erro_10): todos com o ESPERADO no cabecalho.
+So o erro_05 e o erro_10 recusam o arquivo; os outros avisam e simulam
+(req. 3.3.7).
+
+erro_02_periodo_e_prazo.txt observado (09/12): 4 avisos (periodo em
+                            branco, "abc", -2147483648; nenhum servidor);
+                            viram aperiodicas; a4 com prazo 0 escrito nao
+                            avisa (soft); fim no tick 91; nenhum prazo
+                            perdido
+
+erro_03_esporadica_bordas.txt
+                            observado (09/12): 7 avisos; e1 com distancias
+                            iguais a |P| passa; e2 (falha por 1), e5
+                            (instantes iguais) e e6 (",,,") ignoradas; e3
+                            perde so o instante que estoura o int; e4 com
+                            prazo 0 vira |P|; e7 com lista > 255
+                            caracteres le tudo; fim no tick 701
+
+erro_04_ids_de_servidor.txt observado (09/12): 6 avisos; "BS" e "SS-1"
+                            viram tarefa comum; "ps01" repetido vira o PS
+                            "ps01_23"; SS02 (periodo em branco) e DS03
+                            (periodo negativo) ignorados; a1 presa ao
+                            ps01_23 executa em 12 e 22; fim no tick 92
+
+erro_05_tudo_ignorado.txt   observado (09/12): RECUSADO, erro "nenhuma
+                            tarefa para simular", com os 2 avisos que
+                            explicam a causa
+
+erro_06_recusa_ds_equacao_19.txt
+                            observado (09/12): 1 aviso "tarefa t2 impedida
+                            ... U = 0.500 > limite 0.452 (RM com DS de U =
+                            0.200, equacao [19], 1 CPU(s))"; a1 pelo DS01
+                            no tick 3; fim no tick 47
+
+erro_07_esporadica_c_maior_que_p.txt
+                            observado (09/12): 2 avisos (nenhum servidor;
+                            e1 impedida: C = 3 > periodo = 2); e1 nunca
+                            executa; fim no tick 91
+
+erro_08_algoritmo_inexistente_com_servidor.txt
+                            observado (09/12): 1 aviso (XYZ nao existe,
+                            usado RM); a1 pelo PS01 nos ticks 0 e 1, antes
+                            da periodica 1; fim no tick 91
+
+erro_09_servidor_recusado.txt
+                            A CORRIGIR. Observado (09/12): 1 aviso (PS01
+                            recusado), mas a1 fica na fila de aperiodicas
+                            para sempre e a simulacao para no limite de
+                            5000 ticks. Causa: existe_servidor (kernel.c)
+                            conta o servidor RECUSADO
+
+erro_10_so_servidor.txt     A CORRIGIR. Observado (09/12): carrega sem
+                            aviso e termina no tick 0 sem mensagem de fim
+                            (todas_concluidas ignora o servidor)
+
 SERVIDORES (kanban 7): "esperado" vem do livro ou do professor e esta no
 cabecalho de cada arquivo, tick a tick. Os mesmos casos estao no
 autoteste (teste_servidores), que falha se o comportamento mudar.

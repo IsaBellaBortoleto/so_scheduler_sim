@@ -1,0 +1,14 @@
+# TESTE: recusa pelo limite proprio do DS no RM (equacao [19]).
+# DS01: Cs/Ps = 2/10 = 0,2 -> as outras tarefas precisam caber em
+#   ln((0,2 + 2) / (2*0,2 + 1)) = ln(2,2 / 1,4) = 0,452
+#   t1: 2/5 = 0,400 <= 0,452 -> aceita
+#   t2: 0,400 + 1/10 = 0,500 > 0,452 -> RECUSADA (sem o DS, o limite de
+#       Liu e Layland para 3 tarefas, 0,780, aceitaria)
+# ESPERADO: 1 aviso "tarefa t2 impedida de ser escalonada: U = 0.500 >
+# limite 0.452 (RM com DS de U = 0.200, equacao [19], 1 CPU(s))"; t2
+# nunca executa; a1 e atendida pelo DS01; nenhum prazo perdido.
+RM;0;1
+DS01;888888;0;2;10
+t1;E63946;0;2;5
+t2;2A9D8F;0;1;10
+a1;F4A261;3;1;0

@@ -1,0 +1,9 @@
+# TESTE: todas as linhas de tarefa sao ignoradas por aviso. Sem nenhuma
+# tarefa nao ha o que simular: e o unico caso do projeto B que RECUSA.
+#   DS03: servidor com periodo 0 -> ignorado
+#   e1  : esporadica com 0 e 3 a menos de |P| = 5 -> ignorada
+# ESPERADO: RECUSADO com 1 erro "nenhuma tarefa para simular", e os 2
+# avisos que explicam por que (o usuario ve a causa, nao so o erro).
+RM;0;1
+DS03;264653;0;1;0
+e1;2A9D8F;0;1;-5;;0,3

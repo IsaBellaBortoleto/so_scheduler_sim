@@ -1,0 +1,17 @@
+# TESTE: periodo em branco, invalido ou fora do int, e prazo 0 de
+# aperiodica. Nenhum recusa o arquivo (req. 3.3.7): o periodo ruim vira
+# o padrao 0, e 0 e APERIODICA (req. B 1.2).
+#   a1: periodo em branco    -> aviso "periodo nao informado"; aperiodica
+#   a2: periodo "abc"        -> aviso "periodo invalido"; usado 0
+#   a3: periodo -2147483648  -> aviso "periodo invalido": |INT_MIN| nao
+#       cabe num int, entao nao vira esporadica; usado 0
+#   a4: periodo 0 e prazo 0 escritos -> SEM aviso: aperiodica e soft, e
+#       prazo 0 quer dizer "sem prazo" (diferente da esporadica, erro_03)
+# ESPERADO: carrega com 4 avisos (os 3 acima e "nenhum servidor"); as 4
+# aperiodicas executam depois da periodica 1; nenhum prazo perdido.
+RM;0;1
+1;E63946;0;1;10
+a1;2A9D8F;0;1
+a2;F4A261;0;1;abc
+a3;264653;0;1;-2147483648
+a4;9B5DE5;0;1;0;0
