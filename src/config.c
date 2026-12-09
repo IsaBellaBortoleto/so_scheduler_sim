@@ -351,6 +351,19 @@ static int ler_lista_eventos(Diagnostico *d, int linha, TCB *t, char *texto)
     char *pedaco, *sep;
     int cap = 1, fora_de_ordem = 0;
 
+    /* O enunciado separa com ',' ("instante01,instante02,..."), mas ';' é o
+     * separador do resto da linha e é um engano comum: o texto chega aqui
+     * inteiro ("0;5;10", o último campo leva o resto da linha). Em vez de
+     * ignorar a esporádica, lê como ',' e avisa (req. 3.3.7). */
+    if (strchr(texto, ';') != NULL)
+    {
+        for (char *c = texto; *c; c++)
+            if (*c == ';')
+                *c = ',';
+        diag_aviso(d, "linha %d: tarefa \"%s\": lista_eventos separada por ';'; lida como ','",
+                   linha, t->id);
+    }
+
     /* Cada vírgula separa no máximo mais um instante: aloca uma vez só. */
     for (const char *c = texto; *c; c++)
         cap += (*c == ',');

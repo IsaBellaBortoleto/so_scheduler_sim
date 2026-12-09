@@ -400,6 +400,14 @@ static void teste_config(void)
         assert(strstr(d.avisos[0], "evento \"x\"") != NULL);
         estado_liberar(&e);
 
+        /* Lista separada por ';' (engano comum): lida como ',', com aviso,
+         * e a esporadica carrega com os 3 instantes. */
+        memset(&d, 0, sizeof d);
+        assert(config_carregar_texto("RM;0;1\n1;;0;1;4\ne1;;0;1;-5;;0;5;10", &e, &d) == 1);
+        assert(e.ntarefas == 2 && e.tarefas[1].n_instantes == 3 && e.tarefas[1].instantes[2] == 10);
+        assert(strstr(d.avisos[0], "separada por ';'") != NULL);
+        estado_liberar(&e);
+
         /* Arquivo no formato do enunciado nunca e recusado (req. 3.3.7):
          * fora de ordem e ORDENADA com aviso; ",," e virgula no fim sao
          * ignorados (como espacos, 3.3.6); lista vazia so IGNORA a tarefa. */

@@ -1,0 +1,12 @@
+# TESTE: lista_eventos da esporadica separada por ';' em vez de ',' (o
+# enunciado pede "instante01,instante02,...", req. B 1.3). O ';' separa os
+# outros campos da linha, entao e um engano comum. Nao recusa (req. 3.3.7):
+# a lista e lida como se fosse ',' e o usuario e avisado.
+#   e1: "0;5;12" -> instantes 0, 5 e 12 (ingresso 0)
+# ESPERADO: 2 avisos ("lista_eventos separada por ';'; lida como ','" e
+# "nenhum servidor"); e1 roda abaixo da periodica 1, como no Background
+# Server (professor 08/12): ticks 1, 5 e 13; nenhum prazo perdido.
+# (Ate 09/12 o pedaco "0;5;12" era invalido e a e1 era ignorada.)
+RM;0;1
+1;E63946;0;1;4
+e1;2A9D8F;0;1;-5;;0;5;12
