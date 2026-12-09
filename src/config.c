@@ -536,6 +536,14 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
 
     strcpy(copia, conteudo);
 
+    /* Fim de linha: Windows (CRLF), Linux (LF) ou Mac antigo (só CR). O CR
+     * sozinho vira LF, senão o arquivo inteiro seria uma linha só e seria
+     * recusado (req. 3.3.7). O CR do CRLF fica: o trim já o tira, e assim a
+     * numeração das linhas nos avisos não muda. */
+    for (char *c = copia; *c; c++)
+        if (*c == '\r' && c[1] != '\n')
+            *c = '\n';
+
     /* Uma linha por volta: strchr acha o '\n', que vira '\0', e 'prox'
      * aponta para o começo da linha seguinte. */
     for (linha = copia; linha != NULL; linha = prox)

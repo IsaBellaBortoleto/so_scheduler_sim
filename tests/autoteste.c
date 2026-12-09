@@ -305,6 +305,14 @@ static void teste_config(void)
     assert(e.cpus[1].id == 1 && e.cpus[1].tarefa == -1);
     estado_liberar(&e);
 
+    /* Fim de linha so CR (Mac antigo): cada CR e uma linha, e os avisos
+     * dizem a linha certa (a 3a, com duracao 0). */
+    memset(&d, 0, sizeof d);
+    assert(config_carregar_texto("RM;2;1\rt1;;0;2;10;10\rt2;;0;0;20\r", &e, &d) == 1);
+    assert(e.ntarefas == 2 && strcmp(e.tarefas[1].id, "t2") == 0);
+    assert(d.n_avisos == 1 && strstr(d.avisos[0], "linha 3: duracao"));
+    estado_liberar(&e);
+
     /* Cabecalho vazio: valem os padroes (3.2). */
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto(";;\n7;;0;1;4", &e, &d) == 1);
