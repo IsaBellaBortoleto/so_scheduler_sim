@@ -146,6 +146,11 @@ erro_12_cores.txt           observado (09/12): 1 aviso (cor "XYZ"); t1
                             F4A261, t5 E63946 (escrita, repetida, fica).
                             Antes t1, t3 e t4 ficavam todas 3B82F6
 
+erro_13_sem_cabecalho.txt   observado (09/12): 1 aviso (linha 9: falta a
+                            linha de parametros; usados RM;2;1); t1 e t2
+                            carregam; fim no tick 56. Antes a t1 virava o
+                            cabecalho e sumia
+
 SERVIDORES (kanban 7): "esperado" vem do livro ou do professor e esta no
 cabecalho de cada arquivo, tick a tick. Os mesmos casos estao no
 autoteste (teste_servidores), que falha se o comportamento mudar.

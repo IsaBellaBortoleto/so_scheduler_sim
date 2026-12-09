@@ -1,0 +1,10 @@
+# TESTE: arquivo SEM a linha de parametros (algoritmo;quantum;qtde_cpus,
+# req. 3.3.1). A 1a linha ja e uma tarefa: tem 5 campos preenchidos, e o
+# cabecalho tem 3. Nao recusa (req. 3.3.7): valem os padroes (req. 3.2) e
+# a linha e lida como tarefa.
+# ESPERADO: 1 aviso ("linha 9: falta a linha de parametros
+# (algoritmo;quantum;qtde_cpus); usados RM;2;1 e a linha lida como
+# tarefa"); RM, quantum 2, 1 CPU; t1 e t2 carregam; nenhum prazo perdido.
+# (Antes a t1 virava o cabecalho, com aviso de algoritmo, e sumia.)
+t1;E63946;0;1;4
+t2;2A9D8F;0;2;6

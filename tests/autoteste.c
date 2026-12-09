@@ -313,6 +313,15 @@ static void teste_config(void)
     assert(d.n_avisos == 1 && strstr(d.avisos[0], "linha 3: duracao"));
     estado_liberar(&e);
 
+    /* Sem a linha de parametros: a 1a linha tem 5 campos, entao e TAREFA.
+     * Valem os padroes RM;2;1, com aviso, e a t1 nao some. */
+    memset(&d, 0, sizeof d);
+    assert(config_carregar_texto("# so tarefas\nt1;;0;1;4\nt2;;0;1;5", &e, &d) == 1);
+    assert(e.ntarefas == 2 && strcmp(e.tarefas[0].id, "t1") == 0);
+    assert(strcmp(e.algoritmo, "RM") == 0 && e.quantum == 2 && e.ncpus == 1);
+    assert(d.n_avisos == 1 && strstr(d.avisos[0], "linha 2: falta a linha de parametros"));
+    estado_liberar(&e);
+
     /* Cabecalho vazio: valem os padroes (3.2). */
     memset(&d, 0, sizeof d);
     assert(config_carregar_texto(";;\n7;;0;1;4", &e, &d) == 1);

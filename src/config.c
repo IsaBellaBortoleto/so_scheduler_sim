@@ -613,6 +613,25 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
             campos[i] = (i < n) ? trim(campos[i]) : vazio;
 
         /* ----------------------------- cabeçalho ----------------------------- */
+        /* Falta o cabeçalho? Ele tem 3 campos; com 4 ou mais preenchidos, a
+         * linha é uma TAREFA. Antes ela virava cabeçalho ("t1" como nome de
+         * algoritmo) e a 1ª tarefa sumia. Agora valem os padrões (3.2), com
+         * aviso, e a linha segue abaixo como tarefa (req. 3.3.7). */
+        if (!tem_cabecalho)
+        {
+            int cheios = 0;
+
+            for (i = 0; i < MAX_CAMPOS; i++)
+                cheios += (*campos[i] != '\0');
+            if (cheios >= 4)
+            {
+                tem_cabecalho = 1;
+                diag_aviso(d,
+                           "linha %d: falta a linha de parametros (algoritmo;quantum;qtde_cpus); "
+                           "usados %s;%d;%d e a linha lida como tarefa",
+                           num, PADRAO_ALGORITMO, PADRAO_QUANTUM, PADRAO_CPUS);
+            }
+        }
         if (!tem_cabecalho)
         {
             /* primeira linha nao vazia/comentario = cabecalho, nao tarefa */
