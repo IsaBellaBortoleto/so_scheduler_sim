@@ -24,12 +24,10 @@
  * Aperiódicas e esporádicas NÃO entram na fila de prontos: só um servidor
  * as executa (req. B 1.1).
  * Professor (26/11): SEM servidor no arquivo, elas concorrem DIRETO com as
- * periódicas pela CPU. TODO [7]: hoje ainda ficam só na fila (kernel.c).
+ * periódicas pela CPU (vai_para_fila_de_prontos, kernel.c).
  *
  * SERVIDOR (req. B 2): é uma tarefa PERIÓDICA (duracao = capacidade Cs,
- * periodo = Ps), reconhecida pelo id BSxx/PSxx/DSxx/SSxx (config.c).
- * TODO [7.1]: o parser ainda não cria servidor; o tipo já existe para o
- * esqueleto do núcleo compilar. */
+ * periodo = Ps), reconhecida pelo id BSxx/PSxx/DSxx/SSxx (config.c). */
 typedef enum {
     TIPO_PERIODICA = 0, /* 0 de propósito: o memset do parser já deixa assim */
     TIPO_APERIODICA,
@@ -143,7 +141,7 @@ typedef struct {
     int  prox_evento; /* ESPORÁDICA: índice em instantes[] da PRÓXIMA chegada;
                        * == n_instantes quando todas já chegaram */
 
-    /* ---- Projeto B: servidores (TODO [7]: ainda sem uso no núcleo) ---- */
+    /* ---- Projeto B: servidores [7] ---- */
     TipoServidor tipo_servidor; /* SERV_NENHUM se não é servidor          */
     int  capacidade;   /* SERVIDOR: capacidade restante no período (Cs
                         * cheia = duracao). BS não usa (cap. 2.8.1).
@@ -160,9 +158,13 @@ typedef struct {
     /* SS [7.6]: intervalo ativo atual e recargas agendadas. O livro
      * define o intervalo ativo por pss <= ps, que só vale com 1 CPU.
      * Generalização proposta pelo Vinícius (o professor confirmou o
-     * exemplo, não a regra): começa quando há aperiódica pendente E
-     * capacidade; termina quando acabam as aperiódicas OU a capacidade;
-     * recarga em inicio_ativo + Ps. TODO [7.6]: confirmar e justificar. */
+     * exemplo, não a regra): termina quando acabam as aperiódicas OU a
+     * capacidade; recarga em inicio_ativo + Ps.
+     * DECISÃO: começa no 1º tick em que o SS GASTA capacidade
+     * (servidor_consumir). No livro começa quando o nível de prioridade do
+     * SS fica ativo, o que pode ser antes (uma mais prioritária rodando com
+     * aperiódica pendente): aqui a reposição sai igual ou MAIS TARDE, nunca
+     * antes, então a capacidade nunca passa da do livro (lado seguro). */
     int  inicio_ativo; /* tick em que o intervalo ativo começou, -1 = inativo */
     int  consumido;    /* capacidade gasta no intervalo ativo atual          */
     int  n_recargas;

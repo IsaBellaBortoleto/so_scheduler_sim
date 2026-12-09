@@ -258,10 +258,8 @@ static int tem_prazo(const TCB *t)
 /* [6.5] Depois de terminar uma execução (ativacoes já contou esta): era a
  * última? As 10 execuções (req. 4.4) são só da periódica; aperiódica e
  * esporádica acabam quando não chega mais nada e nada está esperando.
- * TODO [7]: e o SERVIDOR? Ele não "termina execução" como a periódica;
- * proposta: conclui quando todas as aperiódicas/esporádicas concluíram
- * (decidir e comentar; também em calcular_limite, que hoje o conta como
- * aperiódica de 1 execução). */
+ * O SERVIDOR nunca passa por aqui: ele não executa (quem executa é a
+ * aperiódica presa a ele) e não conclui; todas_concluidas o ignora. */
 static int foi_a_ultima_execucao(const TCB *t)
 {
     if (t->tipo == TIPO_PERIODICA)
@@ -281,9 +279,8 @@ static int foi_a_ultima_execucao(const TCB *t)
  * (t->servidor, marcado em servidores_pegar_da_fila), e só enquanto o
  * servidor pode executar (servidor_pode_executar: capacidade > 0; no BS,
  * nenhuma periódica pronta). Uma vez presa, a aperiódica disputa a CPU
- * como qualquer candidata: o escalonar() ordena todas juntas.
- * TODO [7.7]: ela ainda disputa com os campos DELA; o certo é com os do
- * servidor (período no RM, prazo no EDF). */
+ * como qualquer candidata: o escalonar() ordena todas juntas, ela com os
+ * campos do SERVIDOR (montar_estado_escalonador). */
 static int servidor_pode_executar(const Estado *e, int srv_idx); /* [7.7] */
 
 static int vai_para_fila_de_prontos(const Estado *e, const TCB *t)
@@ -544,17 +541,18 @@ int sim_escalonabilidade(const Estado *e, double *u, double *limite)
     return limite_utilizacao(e, 0) >= 0;
 }
 
-/* ------------------- Projeto B: servidores (esqueleto [7]) ---------------- */
-/* Tudo abaixo é no-op enquanto o parser não cria servidor ([7.1]): as
- * funções já estão ligadas no tratar_tick/executar para a ordem do tick
- * ficar fixa (determinismo, ver o topo do arquivo). Ordem planejada:
- *    executar()                -> servidor_consumir     [7.7]
+/* --------------------------- Projeto B: servidores [7] ------------------- */
+/* Ordem dentro do tick (tratar_tick; fixa, pelo determinismo do topo do
+ * arquivo):
+ *    executar()                  -> servidor_consumir   [7.4-7.7]
  *    verificar_prazos()
- *    ativar()                  (início de período do servidor = chegada)
- *    servidores_recarregar()   [7.3-7.6]
- *    servidores_pegar_da_fila()[7.2][7.8]
- *    escalonar()               (aperiódicas do servidor disputam CPU com
- *                               a prioridade DELE)
+ *    ativar()                    chegada do servidor = recarga do PS/DS [7.1]
+ *    servidores_recarregar()     reposição do SS [7.6]
+ *    servidores_pegar_da_fila()  servidor pega da fila global [7.2][7.8]
+ *    servidores_ociosos()        PS perde, SS fecha o intervalo [7.4][7.6]
+ *    escalonar()                 a presa disputa CPU com a prioridade DO
+ *                                servidor (montar_estado_escalonador) [7.7]
+ * sim_iniciar faz o mesmo no tick 0 (ativar, pegar, ociosos, escalonar).
  *
  * CAPACIDADE GLOBAL POR SERVIDOR (professor 03/12): cada servidor tem a
  * sua capacidade, e as aperiódicas presas a ele podem executar AO MESMO
@@ -562,27 +560,20 @@ int sim_escalonabilidade(const Estado *e, double *u, double *limite)
  * tipo de servidor. Por isso quem ocupa a CPU é a APERIÓDICA (com a
  * prioridade do servidor: período no RM, prazo de periódica no EDF), e
  * não o TCB do servidor; o servidor é o "caixa" da capacidade.
- * TODO [7.7]: o escalonador ordena por campos do TCB (escalonador.c), então
- * a aperiódica precisa disputar com os campos do servidor dela.
  *
  * TICKS INTEIROS (professor 03/12, escolha da dupla): o exemplo dele (cap.
  * 5, 2 aperiódicas em 2 CPUs -> acaba em 2,5 u.t.) só sai exato com
  * 1 u.t. = 2 ticks. Mantendo 1 tick = 1 u.t., a regra tem de garantir que
- * a execução nunca passe da capacidade. Proposta (Vinícius): no escalonar,
+ * a execução nunca passe da capacidade. DECISÃO [7.8] (regra do Vinícius):
  * um servidor nunca tem mais aperiódicas nas CPUs do que a capacidade que
- * sobra -- 2 ticks com as duas (4 u.), no 3º só a 1ª da fila (1 u.).
- * TODO [7.7]: decidir com a dupla e justificar aqui.
+ * sobra -- 2 ticks com as duas (4 u.), no 3º só a 1ª da fila (1 u.). Fica
+ * em dois lugares: servidores_pegar_da_fila pega no máximo
+ * min(ncpus, capacidade) e o escalonar() (vagas_srv) não põe nas CPUs mais
+ * presas do que a capacidade. Quem quiser o exemplo exato usa ticks x2.
  *
  * Diagrama: diagramas/projeto_b_servidores.puml (atualizar BS, "sem
  * servidor" e a capacidade global com as respostas de 26/11 e 03/12 [11.2]). */
 
-/* [7.3] Background Server: segue o capítulo À RISCA (professor 26/11) --
- * sem capacidade nem período, só executa quando não há periódica PRONTA
- * nem EXECUTANDO (prioridade mais baixa de todas).
- * TODO [7.3]: implementar; o escalonar() precisa deixar o BS por último
- * (fora da ordenação do algoritmo). Sem capacidade, nada limita quantas
- * aperiódicas do BS ocupam as CPUs que sobram; o professor (05/12) só disse
- * "BS é de um jeito, SS é de outro": decidir e justificar. */
 /* Quantas aperiódicas estão PRESAS ao servidor 'srv' (t->servidor, marcado
  * em servidores_pegar_da_fila) com uma execução em andamento. */
 static int presas_ao_servidor(const Estado *e, int srv)
@@ -594,6 +585,15 @@ static int presas_ao_servidor(const Estado *e, int srv)
     return n;
 }
 
+/* [7.3] Background Server: segue o capítulo À RISCA (professor 26/11) --
+ * sem capacidade nem período, só executa quando não há periódica PRONTA
+ * nem EXECUTANDO, nem outro servidor com capacidade e aperiódica (a
+ * prioridade mais baixa de todas). Fica por último em dois lugares: é o
+ * último a pegar da fila (servidores_pegar_da_fila) e a presa a ele
+ * disputa com INT_MAX (montar_estado_escalonador).
+ * DECISÃO: sem capacidade, só o número de CPUs limita quantas presas ao BS
+ * executam ao mesmo tempo (o professor, 05/12: "BS é de um jeito, SS é de
+ * outro"). */
 static int bs_pode_executar(const Estado *e)
 {
     for (int i = 0; i < e->ntarefas; i++)
@@ -615,9 +615,9 @@ static int bs_pode_executar(const Estado *e)
 
 /* [7.7] As aperiódicas do servidor 'srv' podem disputar CPU neste tick?
  *   BS        bs_pode_executar
- *   PS/DS/SS  capacidade > 0 (e no máximo 'capacidade' delas nas CPUs ao
- *             mesmo tempo, se a regra dos ticks inteiros for essa)
- * TODO [7.7]: implementar e usar em vai_para_fila_de_prontos/escalonar. */
+ *   PS/DS/SS  capacidade > 0 (quantas delas nas CPUs ao mesmo tempo: o
+ *             escalonar() limita pela capacidade, [7.8])
+ * Usada em vai_para_fila_de_prontos e no passo 1a do escalonar(). */
 static int servidor_pode_executar(const Estado *e, int srv_idx)
 {
     const TCB *srv;
@@ -641,8 +641,7 @@ static int servidor_pode_executar(const Estado *e, int srv_idx)
  * professor 26/11): aperiódica SEM prazo (prazo 0) -> FIFO (a 1ª da fila,
  * que sim_fila_aperiodicas já entrega em ordem de chegada); COM prazo ->
  * o prazo conta (EDF: menor deadline_abs). Sem nada explícito -> FIFO.
- * Devolve o índice da tarefa escolhida ou -1 (fila vazia).
- * TODO [7.2]: hoje é só FIFO; falta o desempate por prazo. */
+ * Devolve o índice da tarefa escolhida ou -1 (fila vazia). */
 static int servidor_escolher(const Estado *e, int srv, const int *fila, int n)
 {
     int melhor;
@@ -769,11 +768,9 @@ static void servidores_ociosos(Simulacao *s)
  * 26/11), mesmo perdendo CPU ou capacidade. Como a capacidade é global
  * (professor 03/12), um servidor pode ter VÁRIAS presas a ele, uma por CPU
  * que conseguir. Pegar = EVENTO (precisa_escalonar).
- * TODO [7.2]: implementar; decidir quantas um servidor pega de uma vez
- * (proposta: até ncpus, limitado pela capacidade restante). */
-/* [7.2][7.3][7.4][7.6][7.8] Cada servidor elegível retira tarefas da fila
- * global, marca t->servidor = srv_idx (tornando-a inacessível aos outros
- * servidores) e atualiza o estado de ociosidade do PS e do SS. */
+ * Quantas: até min(ncpus, capacidade) presas por servidor (BS: ncpus).
+ * Ordem: PS/DS/SS pelo algoritmo ativo, o BS por último; e uma por RODADA
+ * entre eles, para um servidor não levar a fila toda antes dos outros. */
 static void servidores_pegar_da_fila(Simulacao *s)
 {
     Estado *e = &s->atual;
@@ -1352,7 +1349,7 @@ static void tratar_tick(Simulacao *s)
     executar(s);                 /* contabiliza o intervalo que acabou          */
     verificar_prazos(s);         /* marca quem estourou o prazo                 */
     ativar(s);                   /* chegadas deste tick                         */
-    servidores_recarregar(s);    /* [7.3-7.6] capacidade por tipo        */
+    servidores_recarregar(s);    /* [7.6] reposição do SS                */
     servidores_pegar_da_fila(s); /* [7.2] servidor livre pega da fila     */
     servidores_ociosos(s);       /* [7.4][7.6] PS e SS sem aperiódica      */
 
