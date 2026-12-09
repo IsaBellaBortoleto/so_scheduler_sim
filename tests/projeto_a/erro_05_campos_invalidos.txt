@@ -1,5 +1,6 @@
 # ESPERADO: carrega com 4 avisos, todos de uma vez, cada um com a sua linha
-# e o valor usado: ingresso "abc" -> 0, cor ZZZZZZ -> cor padrao, duracao 0
+# e o valor usado: ingresso "abc" -> 0, cor ZZZZZZ -> cor da paleta que
+# nenhuma outra usa (azul 3B82F6, req. 2.1), duracao 0
 # -> 1, e a esporadica sem lista (abaixo) ignorada.
 # Periodo negativo deixou de ser erro no Projeto B (req. B 1.3): a tarefa 3
 # e esporadica, e sem lista_eventos ela so e ignorada, com aviso.

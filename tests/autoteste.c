@@ -340,6 +340,19 @@ static void teste_config(void)
     assert(e.tarefas[0].r == PADRAO_COR_R && e.tarefas[0].g == PADRAO_COR_G);
     assert(e.tarefas[1].duracao == 1 && strstr(d.avisos[1], "usado 1"));
     assert(strcmp(e.tarefas[3].id, "3_5") == 0 && strstr(d.avisos[2], "repetido"));
+    /* Req. 2.1: sem cor (ou cor invalida), cada uma recebe uma cor da
+     * paleta que nenhuma outra usa; as 4 ficam com cores diferentes. */
+    for (i = 0; i < 4; i++)
+        for (pos = i + 1; pos < 4; pos++)
+            assert(e.tarefas[i].r != e.tarefas[pos].r || e.tarefas[i].g != e.tarefas[pos].g ||
+                   e.tarefas[i].b != e.tarefas[pos].b);
+    estado_liberar(&e);
+
+    /* Cor escrita fica, e a paleta pula a que ja esta em uso: a 2 (sem cor)
+     * nao fica com o azul padrao, que a 1 escreveu. */
+    memset(&d, 0, sizeof d);
+    assert(config_carregar_texto("RM;2;1\n1;3B82F6;0;1;4\n2;;0;1;4", &e, &d) == 1);
+    assert(e.tarefas[0].r == PADRAO_COR_R && e.tarefas[1].r != PADRAO_COR_R);
     estado_liberar(&e);
 
     /* Continua ERRO so o que nao tem valor adequado: vazio, sem tarefas e

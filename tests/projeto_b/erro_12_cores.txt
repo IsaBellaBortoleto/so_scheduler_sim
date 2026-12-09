@@ -1,0 +1,19 @@
+# TESTE: cores vazias e invalidas (req. 2.1: no Gantt cada tarefa executa
+# com a SUA cor; req. 3.2: campo vazio usa um valor padrao).
+# Antes, toda tarefa sem cor ou com cor invalida ficava com o mesmo azul
+# 3B82F6 e nao dava para distinguir uma da outra no Gantt.
+# Agora cada uma recebe a 1a cor da paleta que nenhuma tarefa anterior
+# usa; cor ESCRITA e mantida, mesmo repetida (escolha do usuario).
+# ESPERADO: carrega com 1 aviso (cor invalida "XYZ" da t3):
+#   t1 (vazia)         -> 3B82F6 azul (1a da paleta)
+#   t2 (E63946 escrita) -> E63946 vermelho
+#   t3 ("XYZ" invalida) -> 2A9D8F verde (azul e vermelho ja usados)
+#   t4 (vazia)         -> F4A261 laranja
+#   t5 (#E63946)       -> E63946, repetida mas escrita: fica
+# Nenhum prazo perdido.
+RM;0;1
+t1;;0;1;10
+t2;E63946;0;1;10
+t3;XYZ;0;1;10
+t4;;0;1;10
+t5;#E63946;0;1;10

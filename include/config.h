@@ -17,7 +17,7 @@
  * e ignorada com aviso (4.4). Nao inventamos um periodo positivo: simular
  * uma tarefa com um periodo que ninguem escreveu enganaria o usuario. */
 #define PADRAO_PERIODO   0
-/* Cor da tarefa no Gantt quando o campo está vazio (#3B82F6, um azul). */
+/* 1ª cor da paleta de cor_livre (config.c), para campo vazio (#3B82F6, azul). */
 #define PADRAO_COR_R     0x3B
 #define PADRAO_COR_G     0x82
 #define PADRAO_COR_B     0xF6

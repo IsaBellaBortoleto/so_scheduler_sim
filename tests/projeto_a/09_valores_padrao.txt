@@ -1,6 +1,7 @@
 # TESTE: valores padrao (3.2). Primeira linha vazia (vale RM, quantum 2,
-# 1 CPU), cor em branco (vale a cor padrao) e prazo em branco (vale o
-# periodo).
+# 1 CPU), cor em branco e prazo em branco (vale o periodo). Cor em branco
+# recebe a 1a cor da paleta que nenhuma outra tarefa usa (req. 2.1): a 1
+# fica azul (3B82F6, a padrao) e a 2 vermelha (E63946), nao as duas azuis.
 # ESPERADO: carrega sem erro; o cabecalho da tela mostra RM, quantum 2 e
 # 1 CPU.
 ;;

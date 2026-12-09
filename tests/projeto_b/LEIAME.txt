@@ -141,6 +141,11 @@ erro_11_lista_com_ponto_virgula.txt
                             nos ticks 1, 5 e 13; fim no tick 37. Antes a
                             e1 era ignorada
 
+erro_12_cores.txt           observado (09/12): 1 aviso (cor "XYZ"); t1
+                            3B82F6, t2 E63946 (escrita), t3 2A9D8F, t4
+                            F4A261, t5 E63946 (escrita, repetida, fica).
+                            Antes t1, t3 e t4 ficavam todas 3B82F6
+
 SERVIDORES (kanban 7): "esperado" vem do livro ou do professor e esta no
 cabecalho de cada arquivo, tick a tick. Os mesmos casos estao no
 autoteste (teste_servidores), que falha se o comportamento mudar.

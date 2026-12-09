@@ -229,18 +229,10 @@ int ler_inteiro(const char *txt, int *saida)
 /* Converte "F0E0D0" em três componentes RGB.
  * Requisito 3.3: "cor é cor que identifica a execução da tarefa no formato
  * RGB em Hexadecimal, p.ex. 'F0E0D0' indica Red=F0, Green=E0, Blue=D0".
- * Campo vazio => cor padrão (req. 3.2). */
+ * Campo vazio ou inválido devolve 0: quem chama usa cor_livre (req. 3.2). */
 static int campo_cor(const char *txt, TCB *t)
 {
     unsigned int r, g, b;
-
-    if (*txt == '\0')
-    {
-        t->r = PADRAO_COR_R;
-        t->g = PADRAO_COR_G;
-        t->b = PADRAO_COR_B;
-        return 1;
-    }
 
     /* '#' na frente é aceito, mas não exigido: quem está acostumado com
      * cores de páginas web costuma escrever "#F0E0D0". */
@@ -267,6 +259,43 @@ static int campo_cor(const char *txt, TCB *t)
     t->b = (unsigned char)b;
 
     return 1;
+}
+
+/* Req. 2.1: no Gantt cada tarefa executa com a SUA cor. Antes, toda tarefa
+ * sem cor (ou com cor inválida) ficava com o mesmo azul, e não dava para
+ * distinguir uma da outra. Agora recebe a 1ª cor da paleta que nenhuma
+ * tarefa anterior usa; a 1ª é o azul padrão (3.2), então quem tem uma
+ * tarefa só não vê diferença. Sem preto (é a cor da SUSPENSA). Com a paleta
+ * toda usada, repete pela ordem. Cor ESCRITA repetida fica: é escolha do
+ * usuário (os arquivos de 50 e 200 tarefas repetem de propósito). */
+static const unsigned char PALETA[][3] = {
+    {PADRAO_COR_R, PADRAO_COR_G, PADRAO_COR_B},
+    {0xE6, 0x39, 0x46}, {0x2A, 0x9D, 0x8F}, {0xF4, 0xA2, 0x61}, {0x9B, 0x5D, 0xE5},
+    {0x84, 0xCC, 0x16}, {0xEC, 0x48, 0x99}, {0xFA, 0xCC, 0x15}, {0x8D, 0x6E, 0x63},
+    {0x6B, 0x72, 0x80}, {0x06, 0xB6, 0xD4}, {0x1E, 0x3A, 0x8A},
+};
+#define N_PALETA ((int)(sizeof PALETA / sizeof *PALETA))
+
+static void cor_livre(const Estado *e, TCB *t)
+{
+    int k, i;
+
+    for (k = 0; k < N_PALETA; k++)
+    {
+        for (i = 0; i < e->ntarefas; i++)
+        {
+            const TCB *o = &e->tarefas[i];
+            if (o->r == PALETA[k][0] && o->g == PALETA[k][1] && o->b == PALETA[k][2])
+                break;
+        }
+        if (i == e->ntarefas)
+            break;
+    }
+    if (k == N_PALETA)
+        k = e->ntarefas % N_PALETA;
+    t->r = PALETA[k][0];
+    t->g = PALETA[k][1];
+    t->b = PALETA[k][2];
 }
 
 /* ----------------------------- carga principal --------------------------- */
@@ -699,13 +728,15 @@ int config_carregar_texto(const char *conteudo, Estado *e, Diagnostico *d)
             continue;
         }
 
+        /* Vazia (req. 3.2) ou inválida: uma cor que nenhuma outra usa. */
         if (!campo_cor(campos[1], &t))
         {
-            diag_aviso(d,
-                       "linha %d: cor invalida \"%s\" (esperado RRGGBB em hexadecimal); "
-                       "usada a cor padrao",
-                       num, campos[1]);
-            campo_cor("", &t);
+            if (*campos[1] != '\0')
+                diag_aviso(d,
+                           "linha %d: cor invalida \"%s\" (esperado RRGGBB em hexadecimal); "
+                           "usada uma cor da paleta",
+                           num, campos[1]);
+            cor_livre(e, &t);
         }
 
         t.ingresso = campo_int_min(d, num, "ingresso", campos[2], 0, 0);
