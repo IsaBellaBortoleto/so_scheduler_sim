@@ -1283,6 +1283,13 @@ int sim_iniciar(Simulacao *s, Estado *inicial, Diagnostico *d)
     escalonar(s);             /* primeira atribuição de CPUs: no tick 0 sempre escalona */
     s->precisa_escalonar = 0; /* os eventos do tick 0 já foram atendidos */
     s->terminada = todas_concluidas(&s->atual);
+    /* Já acabou no tick 0: toda tarefa foi RECUSADA no teste (duração >= 1,
+     * então nenhuma conclui sem executar). Sem isto a tela parava no tick 0
+     * sem dizer por quê. */
+    if (s->terminada)
+        snprintf(s->ultimo_evento, sizeof s->ultimo_evento,
+                 "simulacao concluida no tick 0: nenhuma tarefa foi aceita no teste de "
+                 "escalonabilidade");
     if (!snapshot(s)) /* historico[0] = tick 0 (requisito 1.5.2) */
     {
         sim_liberar(s);

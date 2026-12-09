@@ -1766,6 +1766,13 @@ static void teste_escalonabilidade(void)
     assert(avisos_com(&d, "impedida") == 0);
     sim_liberar(&s);
 
+    /* A unica tarefa recusada (C = 5 > prazo 3): a simulacao ja acaba no
+     * tick 0, e a mensagem de fim diz por que. */
+    iniciar_testando(&s, &d, "RM;2;1\nt01;;0;5;10;3", -1, SERV_NENHUM);
+    assert(s.terminada && s.atual.tarefas[0].estado == EST_RECUSADA);
+    assert(strstr(s.ultimo_evento, "nenhuma tarefa foi aceita") != NULL);
+    sim_liberar(&s);
+
     /* Prazo < periodo usa a densidade C/D [8.2]: 3/4 + 3/10 = 1,05 > 1.
      * Com C/P seria 0,6 e passaria. */
     iniciar_testando(&s, &d, "EDF;0;1\n1;;0;3;10;4\n2;;0;3;10", -1, SERV_NENHUM);
